@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Composition des vitesses</title>
+<style>
+:root{
+  --bg:#f6f5f1; --panel:#ffffff; --ink:#1d1f24; --muted:#6b6f78; --line:#d9d7cf;
+  --ground:#eeece5; --grid:#e2e0d8;
+  --chassis:#3a4150; --arm:#59606e; --prop:#2b2f38; --disc:rgba(80,90,110,.10);
+  --vr:#1f6fd1; --ve:#e07a10; --v:#1a9c5b; --vo1:#b35a00; --vrot:#c98a2c;
+  --m:#d6304a; --accent:#1d1f24; --btn:#efede6;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#15171b; --panel:#1e2127; --ink:#e9e7e1; --muted:#9aa0aa; --line:#33373f;
+    --ground:#1a1d22; --grid:#262a31;
+    --chassis:#c9ced8; --arm:#9ea5b2; --prop:#e3e6ec; --disc:rgba(200,210,230,.10);
+    --vr:#5aa2ff; --ve:#ff9c3a; --v:#3fd18a; --vo1:#e0883a; --vrot:#e8b45c;
+    --m:#ff5c74; --accent:#e9e7e1; --btn:#2a2e35;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#15171b; --panel:#1e2127; --ink:#e9e7e1; --muted:#9aa0aa; --line:#33373f;
+  --ground:#1a1d22; --grid:#262a31;
+  --chassis:#c9ced8; --arm:#9ea5b2; --prop:#e3e6ec; --disc:rgba(200,210,230,.10);
+  --vr:#5aa2ff; --ve:#ff9c3a; --v:#3fd18a; --vo1:#e0883a; --vrot:#e8b45c;
+  --m:#ff5c74; --accent:#e9e7e1; --btn:#2a2e35;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;font-size:15px;line-height:1.45}
+header{padding:16px 20px 4px;max-width:1400px;margin:0 auto}
+h1{font-size:1.35rem;margin:0 0 2px;font-weight:600}
+header p{margin:0;color:var(--muted);font-size:.92rem}
+main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;padding:12px 20px 20px;max-width:1400px;margin:0 auto}
+@media (max-width:920px){ main{grid-template-columns:1fr;padding:10px 16px 16px} header{padding:14px 16px 4px} }
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.modes{display:flex;gap:6px;padding:10px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.modes button{flex:1 1 150px;border:1px solid var(--line);background:var(--btn);color:var(--ink);border-radius:8px;
+  padding:8px 10px;cursor:pointer;font:inherit;font-size:.9rem;text-align:left}
+.modes button b{display:block;font-size:.95rem}
+.modes button span{color:var(--muted);font-size:.8rem}
+.modes button.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--panel)}
+.modes button[data-mode="reel"].on b{color:var(--v)}
+.modes button[data-mode="relatif"].on b{color:var(--vr)}
+.modes button[data-mode="entrainement"].on b{color:var(--ve)}
+#cv{width:100%;aspect-ratio:1/0.82;display:block;background:var(--ground)}
+.bar{display:flex;gap:8px;align-items:center;padding:8px 10px;border-top:1px solid var(--line);flex-wrap:wrap}
+.bar button{border:1px solid var(--line);background:var(--btn);color:var(--ink);border-radius:6px;padding:6px 12px;cursor:pointer;font:inherit;font-size:.88rem}
+.bar .sp{flex:1}
+.bar label{font-size:.85rem;color:var(--muted);display:flex;align-items:center;gap:4px}
+aside{display:flex;flex-direction:column;gap:12px;min-width:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.card h2{font-size:1rem;margin:0 0 6px}
+.card p{margin:4px 0;font-size:.9rem}
+.formula{font-family:"Times New Roman",Times,serif;font-size:1.12rem;text-align:center;padding:8px 0 4px;line-height:2}
+.formula .t{padding:1px 4px;border-radius:4px;transition:background .2s,opacity .2s}
+.formula .dim{opacity:.3}
+.vec{position:relative;display:inline-block;font-style:italic}
+.vec::before{content:"";position:absolute;left:0;right:-1px;top:-1px;height:1px;background:currentColor}
+.vec::after{content:"";position:absolute;right:-2px;top:-4px;border-left:5px solid currentColor;border-top:3px solid transparent;border-bottom:3px solid transparent}
+.c-v{color:var(--v)} .c-vr{color:var(--vr)} .c-ve{color:var(--ve)} .c-vo1{color:var(--vo1)} .c-rot{color:var(--vrot)}
+#mini{width:100%;aspect-ratio:1/0.62;display:block;background:var(--ground);border-radius:8px;margin-top:6px}
+.row{display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center;margin:6px 0}
+.row label{font-size:.86rem}
+.row output{font-variant-numeric:tabular-nums;font-size:.82rem;color:var(--muted)}
+.row input[type=range]{grid-column:1/3;width:100%}
+.checks{display:flex;flex-direction:column;gap:4px;font-size:.88rem;margin-top:6px}
+.legend{font-size:.84rem;color:var(--muted)}
+.legend b{color:var(--ink)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Composition des vitesses : point M en bout de pale d'hélice</h1>
+  <p>Quadricoptère vu de dessus. Solide 0 : sol (R<sub>0</sub>) · Solide 1 : châssis (R<sub>1</sub>, centre O<sub>1</sub>) · Solide 2 : hélice (centre A, liée à 1 par une pivot d'axe (A, z)).</p>
+</header>
+<main>
+  <section class="stage">
+    <div class="modes" id="modes">
+      <button data-mode="reel" class="on"><b>Mouvement réel</b><span>le châssis vole et l'hélice tourne</span></button>
+      <button data-mode="relatif"><b>Vitesse relative</b><span>on bloque le châssis, l'hélice tourne</span></button>
+      <button data-mode="entrainement"><b>Vitesse d'entraînement</b><span>on bloque l'hélice sur le châssis, le drone vole</span></button>
+    </div>
+    <canvas id="cv"></canvas>
+    <div class="bar">
+      <button id="play">⏸ Pause</button>
+      <button id="step">Pas à pas ▸</button>
+      <button id="reset">↺ Réinitialiser</button>
+      <span class="sp"></span>
+      <label>Vitesse de lecture
+        <select id="speed"><option value="0.25">×0,25</option><option value="0.5">×0,5</option><option value="1" selected>×1</option><option value="2">×2</option></select>
+      </label>
+    </div>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h2 id="mtitle">Mouvement réel</h2>
+      <p id="mtext"></p>
+      <div class="formula" id="formula">
+        <span class="t" id="f-v"><span class="vec">V</span>(M/R<sub>0</sub>)</span> =
+        <span class="t" id="f-vr"><span class="vec">V</span>(M/R<sub>1</sub>)</span> +
+        <span class="t" id="f-ve"><span class="vec">V</span>(M∈R<sub>1</sub>/R<sub>0</sub>)</span>
+        <br>
+        <span class="t" id="f-ve2" style="font-size:.95rem"><span class="c-ve"><span class="vec">V</span>(M∈R<sub>1</sub>/R<sub>0</sub>)</span> =
+        <span class="c-vo1"><span class="vec">V</span>(O<sub>1</sub>/R<sub>0</sub>)</span> +
+        <span class="c-rot"><span class="vec">Ω</span>(R<sub>1</sub>/R<sub>0</sub>) ∧ <span class="vec">O<sub>1</sub>M</span></span></span>
+      </div>
+      <canvas id="mini"></canvas>
+      <p class="legend">Construction de la somme vectorielle au point M (tête-à-queue).</p>
+    </div>
+
+    <div class="card">
+      <h2>Paramètres</h2>
+      <div class="row"><label for="wp">Rotation de l'hélice / châssis ω<sub>21</sub></label><output id="o-wp"></output>
+        <input type="range" id="wp" min="-6" max="6" step="0.1" value="2.5"></div>
+      <div class="row"><label for="wc">Vitesse de déplacement de O<sub>1</sub> (trajectoire circulaire)</label><output id="o-wc"></output>
+        <input type="range" id="wc" min="0" max="1.2" step="0.01" value="0.35"></div>
+      <div class="row"><label for="yaw">Rotation du châssis / sol ω<sub>10</sub> (lacet)</label><output id="o-yaw"></output>
+        <input type="range" id="yaw" min="-1.2" max="1.2" step="0.01" value="0.35"></div>
+      <div class="row"><label for="sc">Échelle des vecteurs</label><output id="o-sc"></output>
+        <input type="range" id="sc" min="0.2" max="2" step="0.05" value="1"></div>
+      <div class="checks">
+        <label><input type="checkbox" id="c-trace" checked> Trajectoire de M dans R<sub>0</sub></label>
+        <label><input type="checkbox" id="c-decomp" checked> Construction (parallélogramme) en mode réel</label>
+        <label><input type="checkbox" id="c-detail"> Détailler <span class="vec">V</span>(M∈R<sub>1</sub>/R<sub>0</sub>) = <span class="vec">V</span>(O<sub>1</sub>) + <span class="vec">Ω</span>∧<span class="vec">O<sub>1</sub>M</span></label>
+        <label><input type="checkbox" id="c-frames" checked> Afficher les repères R<sub>0</sub> et R<sub>1</sub></label>
+      </div>
+      <p class="legend" style="margin-top:8px">Les vitesses de rotation sont volontairement très ralenties par rapport à un vrai drone (une hélice tourne à plusieurs milliers de tr/min) pour rendre le mouvement lisible.</p>
+    </div>
+  </aside>
+</main>
+
+<script>
+(() => {
+  // ---------- état ----------
+  const P = { L: 92, rp: 50, armA: Math.PI/4, Rc: 150, psi0: Math.PI/2 };
+  const st = { td: 0, phi: 0, mode: 'reel', playing: true, speed: 1 };
+  const prm = { wp: 2.5, wc: 0.35, yaw: 0.35, sc: 1.0 };
+  const opt = { trace: true, decomp: true, detail: false, frames: true };
+  let trace = [], traceO1 = [];
+
+  const $ = id => document.getElementById(id);
+  const cv = $('cv'), ctx = cv.getContext('2d');
+  const mini = $('mini'), mctx = mini.getContext('2d');
+  let col = {};
+  function readColors(){
+    const cs = getComputedStyle(document.documentElement);
+    ['bg','panel','ink','muted','line','ground','grid','chassis','arm','prop','disc','vr','ve','v','vo1','vrot','m']
+      .forEach(k => col[k] = cs.getPropertyValue('--'+k).trim());
+  }
+  readColors();
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readColors);
+
+  // ---------- cinématique ----------
+  const add=(a,b)=>[a[0]+b[0],a[1]+b[1]], sub=(a,b)=>[a[0]-b[0],a[1]-b[1]], mul=(a,k)=>[a[0]*k,a[1]*k];
+  const zcross=(w,v)=>[-w*v[1], w*v[0]];      // (w z) ∧ v
+  const norm=v=>Math.hypot(v[0],v[1]);
+
+  function kin(){
+    const th = prm.wc * st.td;
+    const O1 = [P.Rc*Math.cos(th), P.Rc*Math.sin(th)];
+    const VO1 = [-P.Rc*prm.wc*Math.sin(th), P.Rc*prm.wc*Math.cos(th)];
+    const psi = P.psi0 + prm.yaw * st.td;
+    const A = add(O1, [P.L*Math.cos(psi+P.armA), P.L*Math.sin(psi+P.armA)]);
+    const beta = psi + st.phi;                       // angle absolu de la pale
+    const M = add(A, [P.rp*Math.cos(beta), P.rp*Math.sin(beta)]);
+    const O1M = sub(M,O1), AM = sub(M,A);
+    const Vrot = zcross(prm.yaw, O1M);               // Ω(R1/R0) ∧ O1M
+    const Ve = add(VO1, Vrot);                       // V(M∈R1/R0)
+    const Vr = zcross(prm.wp, AM);                   // V(M/R1)
+    const V = add(Ve, Vr);                           // V(M/R0)
+    return {th,O1,VO1,psi,A,beta,M,Ve,Vr,V,Vrot};
+  }
+
+  // ---------- canvas ----------
+  let W=0,H=0,k=1,cx=0,cy=0,dpr=1;
+  function resize(){
+    dpr = window.devicePixelRatio || 1;
+    const r = cv.getBoundingClientRect();
+    W = r.width; H = r.height;
+    cv.width = Math.round(W*dpr); cv.height = Math.round(H*dpr);
+    k = Math.min(W, H) / 560; cx = W/2; cy = H/2;
+    const r2 = mini.getBoundingClientRect();
+    mini.width = Math.round(r2.width*dpr); mini.height = Math.round(r2.height*dpr);
+  }
+  window.addEventListener('resize', resize);
+  const S = p => [cx + p[0]*k, cy - p[1]*k];
+
+  function arrow(c, from, vecWorld, color, width, dashed){
+    const a = S(from), b = S(add(from, vecWorld));
+    const dx=b[0]-a[0], dy=b[1]-a[1], len=Math.hypot(dx,dy);
+    if (len < 2) return b;
+    const ux=dx/len, uy=dy/len, h=Math.min(12, len*0.45), w=h*0.45;
+    c.save(); c.strokeStyle=color; c.fillStyle=color; c.lineWidth=width; c.lineCap='round';
+    if (dashed) c.setLineDash([5,4]);
+    c.beginPath(); c.moveTo(a[0],a[1]); c.lineTo(b[0]-ux*h*0.8, b[1]-uy*h*0.8); c.stroke();
+    c.setLineDash([]);
+    c.beginPath(); c.moveTo(b[0],b[1]);
+    c.lineTo(b[0]-ux*h - uy*w, b[1]-uy*h + ux*w);
+    c.lineTo(b[0]-ux*h + uy*w, b[1]-uy*h - ux*w); c.closePath(); c.fill();
+    c.restore(); return b;
+  }
+  // étiquette vecteur : lettre surmontée d'une flèche + suite
+  function vlabel(c, x, y, letter, rest, color, size){
+    size = size || 14;
+    c.save(); c.fillStyle=color; c.strokeStyle=color;
+    c.font = `italic ${size}px "Times New Roman", Times, serif`;
+    const wl = c.measureText(letter).width;
+    c.font = `${size}px "Times New Roman", Times, serif`;
+    const wr = c.measureText(rest).width;
+    const tot = wl + wr; x -= tot/2;
+    // halo
+    c.lineWidth = 4; c.strokeStyle = col.ground; c.lineJoin='round';
+    c.font = `italic ${size}px "Times New Roman", Times, serif`; c.strokeText(letter, x, y);
+    c.font = `${size}px "Times New Roman", Times, serif`; c.strokeText(rest, x+wl, y);
+    c.font = `italic ${size}px "Times New Roman", Times, serif`; c.fillText(letter, x, y);
+    c.font = `${size}px "Times New Roman", Times, serif`; c.fillText(rest, x+wl, y);
+    // flèche au-dessus
+    c.strokeStyle=color; c.lineWidth=1.1;
+    const yy = y - size*0.82;
+    c.beginPath(); c.moveTo(x, yy); c.lineTo(x+wl+1, yy); c.stroke();
+    c.beginPath(); c.moveTo(x+wl+2, yy); c.lineTo(x+wl-2, yy-2.5); c.lineTo(x+wl-2, yy+2.5); c.closePath(); c.fill();
+    c.restore();
+  }
+  function text(c, s, x, y, color, size, align, bold){
+    c.save(); c.font = `${bold?'600 ':''}${size||13}px "Helvetica Neue", Arial, sans-serif`;
+    c.textAlign = align||'left'; c.lineWidth=4; c.strokeStyle=col.ground; c.lineJoin='round';
+    c.strokeText(s,x,y); c.fillStyle=color; c.fillText(s,x,y); c.restore();
+  }
+  // place une étiquette au bout d'un vecteur, un peu décalée
+  function tipLabel(c, from, vec, letter, rest, color){
+    const L = norm(vec); if (L*k < 6) return;
+    const u = mul(vec, 1/L);
+    const tip = add(from, vec);
+    const p = S(add(tip, mul(u, 16/k)));
+    vlabel(c, p[0], p[1]+5, letter, rest, color, 14);
+  }
+
+  function frameAxes(c, O, ang, len, color, name, sub){
+    const ex=[Math.cos(ang),Math.sin(ang)], ey=[-Math.sin(ang),Math.cos(ang)];
+    arrow(c, O, mul(ex,len), color, 1.4);
+    arrow(c, O, mul(ey,len), color, 1.4);
+    const px = S(add(O, mul(ex, len+12))), py = S(add(O, mul(ey, len+12)));
+    vlabel(c, px[0], px[1]+5, 'x', sub, color, 13);
+    vlabel(c, py[0], py[1]+5, 'y', sub, color, 13);
+  }
+
+  function drawDrone(c, K){
+    const o = S(K.O1);
+    c.save(); c.translate(o[0], o[1]); c.scale(k, -k); c.rotate(K.psi);
+    // bras
+    c.strokeStyle = col.arm; c.lineWidth = 7; c.lineCap='round';
+    for (let i=0;i<4;i++){ const a = P.armA + i*Math.PI/2;
+      c.beginPath(); c.moveTo(0,0); c.lineTo(P.L*Math.cos(a), P.L*Math.sin(a)); c.stroke(); }
+    // corps
+    c.fillStyle = col.chassis;
+    roundRect(c, -26, -20, 52, 40, 9); c.fill();
+    // avant (caméra)
+    c.fillStyle = col.ground; c.beginPath(); c.arc(20, 0, 4.5, 0, 7); c.fill();
+    // hélices
+    for (let i=0;i<4;i++){
+      const a = P.armA + i*Math.PI/2, ax = P.L*Math.cos(a), ay = P.L*Math.sin(a);
+      c.fillStyle = col.disc; c.beginPath(); c.arc(ax, ay, P.rp+2, 0, 7); c.fill();
+      c.fillStyle = col.arm; c.beginPath(); c.arc(ax, ay, 7, 0, 7); c.fill();
+      const dir = (i%2===0) ? 1 : -1;                    // sens alternés (paires diagonales)
+      const ang = (i===0) ? st.phi : dir*st.phi + i*0.7;
+      c.save(); c.translate(ax, ay); c.rotate(ang);
+      c.fillStyle = col.prop;
+      c.beginPath(); c.ellipse(P.rp/2, 0, P.rp/2, 5, 0, 0, 7); c.fill();
+      c.beginPath(); c.ellipse(-P.rp/2, 0, P.rp/2, 5, 0, 0, 7); c.fill();
+      c.fillStyle = col.ground; c.beginPath(); c.arc(0,0,2.2,0,7); c.fill();
+      c.restore();
+    }
+    c.restore();
+  }
+  function roundRect(c,x,y,w,h,r){ c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
+
+  function dot(c, p, r, color, label, dx, dy){
+    const s = S(p); c.save(); c.fillStyle=color; c.strokeStyle=col.ground; c.lineWidth=2;
+    c.beginPath(); c.arc(s[0], s[1], r, 0, 7); c.fill(); c.stroke(); c.restore();
+    if (label) text(c, label, s[0]+(dx||8), s[1]+(dy||-8), color, 14, 'left', true);
+  }
+  function lockBadge(c, p, s, color){
+    const q = S(p); c.save();
+    c.font = '600 12.5px "Helvetica Neue", Arial, sans-serif';
+    const w = c.measureText(s).width + 16;
+    c.fillStyle = col.panel; c.strokeStyle = color; c.lineWidth = 1.5;
+    roundRect(c, q[0]-w/2, q[1]-12, w, 22, 6); c.fill(); c.stroke();
+    c.fillStyle = color; c.textAlign='center'; c.fillText(s, q[0], q[1]+4);
+    c.restore();
+  }
+
+  function draw(){
+    const K = kin();
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.fillStyle = col.ground; ctx.fillRect(0,0,W,H);
+    // quadrillage (sol)
+    ctx.strokeStyle = col.grid; ctx.lineWidth = 1;
+    const g = 40*k;
+    for (let x = cx % g; x < W; x += g){ ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke(); }
+    for (let y = cy % g; y < H; y += g){ ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
+
+    // trajectoire de O1 (cercle) en pointillés
+    ctx.save(); ctx.strokeStyle = col.muted; ctx.globalAlpha=.35; ctx.setLineDash([4,6]); ctx.lineWidth=1;
+    ctx.beginPath(); ctx.arc(cx, cy, P.Rc*k, 0, 7); ctx.stroke(); ctx.restore();
+
+    if (opt.frames){
+      frameAxes(ctx, [0,0], 0, 50, col.muted, '', '₀');
+      dot(ctx, [0,0], 3, col.muted, 'O', -16, 16);
+    }
+
+    // trace de M
+    if (opt.trace && trace.length > 1){
+      const tc = st.mode==='reel' ? col.v : st.mode==='relatif' ? col.vr : col.ve;
+      ctx.save(); ctx.strokeStyle = tc; ctx.lineWidth = 1.6; ctx.globalAlpha = .55;
+      ctx.beginPath(); let p = S(trace[0]); ctx.moveTo(p[0],p[1]);
+      for (let i=1;i<trace.length;i++){ p = S(trace[i]); ctx.lineTo(p[0],p[1]); }
+      ctx.stroke(); ctx.restore();
+    }
+
+    drawDrone(ctx, K);
+
+    if (opt.frames){
+      frameAxes(ctx, K.O1, K.psi, 42, col.chassis, '', '₁');
+    }
+    dot(ctx, K.O1, 3.5, col.chassis, 'O₁', 7, 18);
+    dot(ctx, K.A, 3, col.prop, 'A', -18, -8);
+    // rayon AM
+    ctx.save(); ctx.strokeStyle = col.m; ctx.globalAlpha=.6; ctx.setLineDash([3,3]); ctx.lineWidth=1.2;
+    const sa = S(K.A), sm = S(K.M); ctx.beginPath(); ctx.moveTo(sa[0],sa[1]); ctx.lineTo(sm[0],sm[1]); ctx.stroke(); ctx.restore();
+
+    // badges de blocage
+    if (st.mode==='relatif'){
+      lockBadge(ctx, add(K.O1, [0, -P.L-P.rp-24]), '🔒 châssis 1 bloqué', col.vr);
+    } else if (st.mode==='entrainement'){
+      lockBadge(ctx, add(K.A, [0, P.rp+26]), '🔒 hélice 2 bloquée sur 1', col.ve);
+    }
+
+    // vecteurs
+    const sc = prm.sc;
+    const Vr = mul(K.Vr, sc), Ve = mul(K.Ve, sc), V = mul(K.V, sc);
+    if (st.mode === 'reel'){
+      if (opt.decomp){
+        // parallélogramme
+        arrow(ctx, add(K.M, Ve), Vr, col.vr, 1.2, true);
+        arrow(ctx, add(K.M, Vr), Ve, col.ve, 1.2, true);
+        arrow(ctx, K.M, Vr, col.vr, 2.2);
+        arrow(ctx, K.M, Ve, col.ve, 2.2);
+        tipLabel(ctx, K.M, Vr, 'V', '(M/R₁)', col.vr);
+        tipLabel(ctx, K.M, Ve, 'V', '(M∈R₁/R₀)', col.ve);
+      }
+      arrow(ctx, K.M, V, col.v, 3.2);
+      tipLabel(ctx, K.M, V, 'V', '(M/R₀)', col.v);
+    } else if (st.mode === 'relatif'){
+      // ghost : vecteur réel en fantôme
+      arrow(ctx, K.M, Vr, col.vr, 3.2);
+      tipLabel(ctx, K.M, Vr, 'V', '(M/R₁)', col.vr);
+    } else {
+      if (opt.detail){
+        const VO1 = mul(K.VO1, sc), Vrot = mul(K.Vrot, sc);
+        arrow(ctx, K.O1, VO1, col.vo1, 1.6, true);
+        tipLabel(ctx, K.O1, VO1, 'V', '(O₁/R₀)', col.vo1);
+        arrow(ctx, K.M, VO1, col.vo1, 2);
+        arrow(ctx, add(K.M, VO1), Vrot, col.vrot, 2);
+        const mid = S(add(add(K.M, VO1), mul(Vrot, .5)));
+        if (norm(Vrot)*k > 8) vlabel(ctx, mid[0]+14, mid[1]+14, 'Ω', '∧O₁M', col.vrot, 13);
+      }
+      arrow(ctx, K.M, Ve, col.ve, 3.2);
+      tipLabel(ctx, K.M, Ve, 'V', '(M∈R₁/R₀)', col.ve);
+    }
+    dot(ctx, K.M, 5, col.m, 'M', -20, 18);
+
+    // légende rotation
+    const info = [];
+    text(ctx, st.mode==='reel' ? 'Observateur lié au sol (R₀)' :
+              st.mode==='relatif' ? 'Seul le mouvement 2/1 est conservé' :
+              'Seul le mouvement 1/0 est conservé (M fixe dans R₁)', 12, H-12, col.muted, 12.5);
+
+    drawMini(K);
+  }
+
+  function drawMini(K){
+    const c = mctx, w = mini.width/dpr, h = mini.height/dpr;
+    c.setTransform(dpr,0,0,dpr,0,0);
+    c.fillStyle = col.ground; c.fillRect(0,0,w,h);
+    // échelle identique à la vue principale si possible, sinon réduite
+    const sc = prm.sc;
+    const Vr = mul(K.Vr, sc), Ve = mul(K.Ve, sc), V = mul(K.V, sc);
+    const pts = [[0,0], Ve, V, Vr];
+    let xmin=0,xmax=0,ymin=0,ymax=0; pts.forEach(p=>{xmin=Math.min(xmin,p[0]);xmax=Math.max(xmax,p[0]);ymin=Math.min(ymin,p[1]);ymax=Math.max(ymax,p[1]);});
+    const pad = 34;
+    const km = Math.min((w-2*pad)/Math.max(1,xmax-xmin), (h-2*pad)/Math.max(1,ymax-ymin));
+    const ox = w/2 - (xmin+xmax)/2*km, oy = h/2 + (ymin+ymax)/2*km;
+    const T = p => [ox + p[0]*km, oy - p[1]*km];
+    // on réutilise arrow() via une petite substitution de S
+    const saveS = { cx, cy, k };
+    cx = ox; cy = oy; k = km;
+    const on = m => (st.mode==='reel' || st.mode===m);
+    c.save(); c.globalAlpha = on('entrainement') ? 1 : .25;
+    arrow(c, [0,0], Ve, col.ve, 2.2); c.restore();
+    c.save(); c.globalAlpha = on('relatif') ? 1 : .25;
+    arrow(c, Ve, Vr, col.vr, 2.2); c.restore();
+    c.save(); c.globalAlpha = st.mode==='reel' ? 1 : .25;
+    arrow(c, [0,0], V, col.v, 3); c.restore();
+    const lbl = (from, v, l, r, color, side) => {
+      const m = add(from, mul(v,.5)); const n = norm(v); if (n*km < 10) return;
+      const nn = [-v[1]/n*side, v[0]/n*side]; const p = T(add(m, mul(nn, 16/km)));
+      vlabel(c, p[0], p[1]+5, l, r, color, 13);
+    };
+    lbl([0,0], Ve, 'V', 'e', col.ve, 1);
+    lbl(Ve, Vr, 'V', 'r', col.vr, 1);
+    lbl([0,0], V, 'V', '', col.v, -1);
+    const p0 = T([0,0]); c.fillStyle = col.m; c.beginPath(); c.arc(p0[0],p0[1],4,0,7); c.fill();
+    text(c, 'M', p0[0]-16, p0[1]+4, col.m, 13, 'left', true);
+    cx = saveS.cx; cy = saveS.cy; k = saveS.k;
+  }
+
+  // ---------- textes ----------
+  const TXT = {
+    reel: ['Mouvement réel',
+      "Le drone se déplace (translation de O₁ + rotation de lacet) et l'hélice tourne par rapport au châssis. La vitesse absolue de M (verte) est la somme de la vitesse relative (bleue) et de la vitesse d'entraînement (orange)."],
+    relatif: ['Vitesse relative : V(M/R₁)',
+      "On bloque le châssis 1 : il ne reste que la rotation de l'hélice 2 par rapport à 1 autour de (A, z). M décrit un cercle de centre A : sa vitesse est tangente à ce cercle, V(M/R₁) = ω₂₁ z ∧ AM."],
+    entrainement: ["Vitesse d'entraînement : V(M∈R₁/R₀)",
+      "On bloque l'hélice sur le châssis : M devient un point fixe de R₁, « entraîné » par le mouvement du drone. V(M∈R₁/R₀) = V(O₁/R₀) + Ω(R₁/R₀) ∧ O₁M."]
+  };
+  function setMode(m){
+    st.mode = m; trace = [];
+    document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('on', b.dataset.mode===m));
+    $('mtitle').textContent = TXT[m][0];
+    $('mtitle').className = m==='reel' ? 'c-v' : m==='relatif' ? 'c-vr' : 'c-ve';
+    $('mtext').textContent = TXT[m][1];
+    const f = $('f-v'), fr = $('f-vr'), fe = $('f-ve'), fe2 = $('f-ve2');
+    f.className = 't c-v' + (m==='reel' ? '' : ' dim');
+    fr.className = 't c-vr' + (m==='entrainement' ? ' dim' : '');
+    fe.className = 't c-ve' + (m==='relatif' ? ' dim' : '');
+    fe2.className = 't' + (m==='relatif' ? ' dim' : '');
+  }
+  document.querySelectorAll('#modes button').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+
+  // ---------- contrôles ----------
+  const fmt = (v, u) => (v>=0?'+':'') + v.toFixed(2).replace('.', ',') + ' ' + u;
+  function bindRange(id, key, f){
+    const el = $(id), out = $('o-'+id);
+    const upd = () => { prm[key] = parseFloat(el.value); out.textContent = f(prm[key]); trace = []; };
+    el.addEventListener('input', upd); upd();
+  }
+  bindRange('wp','wp', v => fmt(v,'rad/s'));
+  bindRange('wc','wc', v => v.toFixed(2).replace('.',',') + ' rad/s autour de O');
+  bindRange('yaw','yaw', v => fmt(v,'rad/s'));
+  bindRange('sc','sc', v => '×' + v.toFixed(2).replace('.',','));
+  $('c-trace').addEventListener('change', e => { opt.trace = e.target.checked; trace=[]; });
+  $('c-decomp').addEventListener('change', e => opt.decomp = e.target.checked);
+  $('c-detail').addEventListener('change', e => opt.detail = e.target.checked);
+  $('c-frames').addEventListener('change', e => opt.frames = e.target.checked);
+  $('speed').addEventListener('change', e => st.speed = parseFloat(e.target.value));
+  function setPlaying(p){ st.playing = p; $('play').textContent = p ? '⏸ Pause' : '▶ Lecture'; }
+  $('play').addEventListener('click', () => setPlaying(!st.playing));
+  $('step').addEventListener('click', () => { setPlaying(false); advance(1/15); });
+  $('reset').addEventListener('click', () => { st.td = 0; st.phi = 0; trace = []; });
+  window.addEventListener('keydown', e => { if (e.code==='Space' && e.target.tagName!=='INPUT'){ e.preventDefault(); setPlaying(!st.playing);} });
+
+  function advance(dt){
+    if (st.mode !== 'entrainement') st.phi += prm.wp * dt;   // hélice / châssis
+    if (st.mode !== 'relatif') st.td += dt;                   // châssis / sol
+    if (opt.trace){ trace.push(kin().M); if (trace.length > 1400) trace.shift(); }
+  }
+
+  let last = performance.now();
+  function loop(now){
+    const dt = Math.min(0.05, (now-last)/1000) * st.speed; last = now;
+    if (st.playing){
+      const n = 3; for (let i=0;i<n;i++) advance(dt/n);   // sous-pas pour une trace lisse
+    }
+    draw();
+    requestAnimationFrame(loop);
+  }
+  resize(); setMode('reel'); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
