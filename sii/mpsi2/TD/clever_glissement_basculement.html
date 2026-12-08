@@ -409,8 +409,8 @@ aside{display:flex;flex-direction:column;gap:12px;min-width:0}
     const l2 = prm.l/2, r = prm.r, e = prm.e, al = rad(), s = sa(), co = ca();
     const yG = FH - 62;                                          // ordonnée écran du sol
     const k = Math.min(FW/(prm.l + 1.9), (yG - 30)/(r + e + 0.9));
-    const Cx = FW*0.6, Cy = yG - r*k;
-    const S = p => [Cx - p[0]*k, Cy - p[1]*k];                   // x0 vers la gauche (vue suivant +y0)
+    const Cx = FW*0.4, Cy = yG - r*k;
+    const S = p => [Cx + p[0]*k, Cy - p[1]*k];                   // vue de l'arrière (regard suivant +y0) : x0 vers la droite
     const A = [l2, -r];
     const T = p => { const q = rot([p[0]-A[0], p[1]-A[1]], st.phi); return [A[0]+q[0], A[1]+q[1]]; };   // basculement autour de A
     const TS = p => S(T(p));
@@ -420,8 +420,8 @@ aside{display:flex;flex-direction:column;gap:12px;min-width:0}
     c.lineWidth = 1; c.globalAlpha=.5;
     for (let x = 0; x < FW+20; x += 10){ c.beginPath(); c.moveTo(x, yG); c.lineTo(x-8, yG+8); c.stroke(); }
     c.restore();
-    text(c, 'vers O →', FW-68, yG+20, col.muted, 12);
-    text(c, '← extérieur du virage', 6, yG+20, col.muted, 12);
+    text(c, '← vers O', 6, yG+20, col.muted, 12);
+    text(c, 'extérieur du virage →', FW-6, yG+20, col.muted, 12, 'right');
     const line = (p, q, color, w, dash) => { c.save(); c.strokeStyle = color; c.lineWidth = w; c.lineCap='round'; if (dash) c.setLineDash(dash); c.beginPath(); c.moveTo(...TS(p)); c.lineTo(...TS(q)); c.stroke(); c.restore(); };
     // habitacle (silhouette) centrée sur l'axe (C, z1)
     {
@@ -445,23 +445,23 @@ aside{display:flex;flex-direction:column;gap:12px;min-width:0}
     { c.fillStyle = col.s1; c.beginPath(); c.arc(qG[0],qG[1],5,0,7); c.fill(); text(c, 'G', qG[0]+8, qG[1]-6, col.s1, 13, 'left', true); }
     text(c, 'C', TS([0,0])[0]+8, TS([0,0])[1]+16, col.ink, 13, 'left', true);
     const qA = TS(A), qB = TS([-l2,-r]);
-    text(c, 'A', qA[0]+6, qA[1]+16, col.s2, 12, 'left', true);
-    text(c, 'B', qB[0]-14, qB[1]+16, col.s3, 12, 'left', true);
+    text(c, 'A', qA[0]-14, qA[1]+16, col.s2, 12, 'left', true);
+    text(c, 'B', qB[0]+6, qB[1]+16, col.s3, 12, 'left', true);
     // angle alpha
     if (Math.abs(al) > 0.01){
-      const ra = 0.38*k, q = TS([0,0]), base = -Math.PI/2 - st.phi;
+      const ra = 0.38*k, q = TS([0,0]), base = -Math.PI/2 + st.phi;
       c.save(); c.strokeStyle = col.ink; c.lineWidth = 1; c.beginPath();
-      c.arc(q[0], q[1], ra, base, base - al, al > 0); c.stroke(); c.restore();
-      const am = base - al/2;
+      c.arc(q[0], q[1], ra, base, base + al, al < 0); c.stroke(); c.restore();
+      const am = base + al/2;
       text(c, 'α', q[0] + ra*1.3*Math.cos(am) - 4, q[1] + ra*1.3*Math.sin(am) + 5, col.ink, 14);
     }
     // angle de basculement
     if (st.phi > 0.01){
       const L = prm.l*0.75*k;
       c.save(); c.strokeStyle = col.warn; c.lineWidth = 1.2; c.setLineDash([4,3]);
-      c.beginPath(); c.moveTo(qA[0], qA[1]); c.lineTo(qA[0] + L, qA[1]); c.stroke(); c.setLineDash([]);
-      c.beginPath(); c.arc(qA[0], qA[1], L*0.8, 0, -st.phi, true); c.stroke(); c.restore();
-      text(c, `φ = ${fr(st.phi*180/Math.PI,0)}°`, qA[0] + L*0.85*Math.cos(st.phi/2) + 4, qA[1] - L*0.85*Math.sin(st.phi/2), col.warn, 13, 'left', true);
+      c.beginPath(); c.moveTo(qA[0], qA[1]); c.lineTo(qA[0] - L, qA[1]); c.stroke(); c.setLineDash([]);
+      c.beginPath(); c.arc(qA[0], qA[1], L*0.8, Math.PI, Math.PI + st.phi, false); c.stroke(); c.restore();
+      text(c, `φ = ${fr(st.phi*180/Math.PI,0)}°`, qA[0] - L*0.85*Math.cos(st.phi/2) - 4, qA[1] - L*0.85*Math.sin(st.phi/2), col.warn, 13, 'right', true);
     }
     // repère
     { const a = S([l2+0.35, 0.05]), b = S([l2+0.75, 0.05]); arrowPx(c, a, b, col.ink, 1.3); vlabel(c, b[0]+2, b[1]-8, 'x', '0', col.ink, 13); }
@@ -473,8 +473,8 @@ aside{display:flex;flex-direction:column;gap:12px;min-width:0}
       arrowPx(c, qG, [qG[0], qG[1] + g0*kf], col.p, 2);
       text(c, 'mg', qG[0]+6, qG[1] + g0*kf*0.6, col.p, 12, 'left', true);
       if (st.aEff > 0.05 && !st.renv){
-        arrowPx(c, qG, [qG[0] - st.aEff*kf, qG[1]], col.a, 2, true);
-        text(c, '−m a(G)', qG[0] - st.aEff*kf - 4, qG[1] - 8, col.a, 12, 'right');
+        arrowPx(c, qG, [qG[0] + st.aEff*kf, qG[1]], col.a, 2, true);
+        text(c, '−m a(G)', qG[0] + st.aEff*kf + 4, qG[1] - 8, col.a, 12, 'left');
       }
       // droite d'action de m g − m a(G) et intersection I avec le sol
       const Gw = T(G), zs = -r, tt = (Gw[1] - zs)/g0, Ix = Gw[0] + st.aEff*tt;
@@ -489,8 +489,8 @@ aside{display:flex;flex-direction:column;gap:12px;min-width:0}
       const kn = 0.4*k;
       if (na > 0.01) arrowPx(c, qA, [qA[0], qA[1] - na*kn], col.n, 2.6);
       if (nb > 0.01 && st.phi < 1e-3) arrowPx(c, qB, [qB[0], qB[1] - nb*kn], col.n, 2.6);
-      if (na > 0.01) vlabel(c, qA[0] - 16, qA[1] - na*kn + 4, 'N', 'A', col.n, 13);
-      if (nb > 0.01 && st.phi < 1e-3) vlabel(c, qB[0] + 16, qB[1] - nb*kn + 4, 'N', 'B', col.n, 13);
+      if (na > 0.01) vlabel(c, qA[0] + 16, qA[1] - na*kn + 4, 'N', 'A', col.n, 13);
+      if (nb > 0.01 && st.phi < 1e-3) vlabel(c, qB[0] - 16, qB[1] - nb*kn + 4, 'N', 'B', col.n, 13);
     }
     if (opt.acc) text(c, `a(G/Rg) = ${fr(st.aEff,2)} m/s²`, 8, 18, col.a, 12);
 
