@@ -1,0 +1,623 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clever : glissement et basculement en virage</title>
+<style>
+:root{
+  --bg:#f6f5f1; --panel:#ffffff; --ink:#1d1f24; --muted:#6b6f78; --line:#d9d7cf;
+  --ground:#eeece5; --grid:#e2e0d8; --road:#d8d5cc; --roadedge:#b9b5aa;
+  --s0:#1f5fc9; --s1:#d22c2c; --s2:#9c1f1f; --s3:#1a8a4a;
+  --v:#1f6fd1; --vg:#e07a10; --a:#7a3fc4; --n:#0f7f86; --p:#5b5f68; --ok:#1a9c5b; --ko:#d6304a; --warn:#c77700; --btn:#efede6; --accent:#1d1f24;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#15171b; --panel:#1e2127; --ink:#e9e7e1; --muted:#9aa0aa; --line:#33373f;
+    --ground:#1a1d22; --grid:#262a31; --road:#2a2e35; --roadedge:#454a53;
+    --s0:#5aa2ff; --s1:#ff6b6b; --s2:#e0605a; --s3:#3fd18a;
+    --v:#5aa2ff; --vg:#ff9c3a; --a:#b58cff; --n:#3fc7cf; --p:#aab0ba; --ok:#3fd18a; --ko:#ff5c74; --warn:#ffb23a; --btn:#2a2e35; --accent:#e9e7e1;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;font-size:15px;line-height:1.45}
+header{padding:16px 20px 4px;max-width:1400px;margin:0 auto}
+h1{font-size:1.35rem;margin:0 0 2px;font-weight:600}
+header p{margin:0;color:var(--muted);font-size:.92rem}
+main{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;padding:12px 20px 20px;max-width:1400px;margin:0 auto}
+@media (max-width:920px){ main{grid-template-columns:1fr;padding:10px 16px 16px} header{padding:14px 16px 4px} }
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.modes{display:flex;gap:6px;padding:10px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.modes button{flex:1 1 150px;border:1px solid var(--line);background:var(--btn);color:var(--ink);border-radius:8px;
+  padding:8px 10px;cursor:pointer;font:inherit;font-size:.9rem;text-align:left}
+.modes button b{display:block;font-size:.95rem}
+.modes button span{color:var(--muted);font-size:.8rem}
+.modes button.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--panel)}
+.views{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0}
+@media (max-width:700px){ .views{grid-template-columns:1fr} }
+.views > div{display:flex;flex-direction:column;min-width:0}
+.views > div + div{border-left:1px solid var(--line)}
+.cap{font-size:.8rem;color:var(--muted);padding:6px 10px 0;background:var(--ground)}
+#cv{width:100%;aspect-ratio:1/1;display:block;background:var(--ground)}
+#face{width:100%;flex:1;min-height:300px;display:block;background:var(--ground)}
+#plot{width:100%;height:230px;display:block;background:var(--ground);border-top:1px solid var(--line)}
+.bar{display:flex;gap:8px;align-items:center;padding:8px 10px;border-top:1px solid var(--line);flex-wrap:wrap}
+.bar button{border:1px solid var(--line);background:var(--btn);color:var(--ink);border-radius:6px;padding:6px 12px;cursor:pointer;font:inherit;font-size:.88rem}
+.bar .sp{flex:1}
+.bar label{font-size:.85rem;color:var(--muted);display:flex;align-items:center;gap:4px}
+aside{display:flex;flex-direction:column;gap:12px;min-width:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.card h2{font-size:1rem;margin:0 0 6px}
+.card h3{font-size:.9rem;margin:8px 0 0;font-weight:600}
+.card p{margin:4px 0;font-size:.9rem}
+.formula{font-family:"Times New Roman",Times,serif;font-size:1.06rem;text-align:center;padding:4px 0 2px;line-height:1.9}
+.vec{position:relative;display:inline-block;font-style:italic}
+.vec::before{content:"";position:absolute;left:0;right:-1px;top:-1px;height:1px;background:currentColor}
+.vec::after{content:"";position:absolute;right:-2px;top:-4px;border-left:5px solid currentColor;border-top:3px solid transparent;border-bottom:3px solid transparent}
+.frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;font-size:.95em;line-height:1.15}
+.frac > span:first-child{border-bottom:1px solid currentColor;padding:0 3px}
+.status{border-radius:8px;padding:8px 10px;font-weight:600;font-size:.95rem;text-align:center;margin:8px 0 2px}
+.status.ok{background:color-mix(in srgb, var(--ok) 14%, transparent);color:var(--ok)}
+.status.ko{background:color-mix(in srgb, var(--ko) 14%, transparent);color:var(--ko)}
+.status.warn{background:color-mix(in srgb, var(--warn) 16%, transparent);color:var(--warn)}
+.nums{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:.86rem;margin-top:6px}
+.nums span:nth-child(even){font-variant-numeric:tabular-nums;text-align:right}
+.nums .sep{grid-column:1/3;border-top:1px solid var(--line);margin:3px 0}
+.row{display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center;margin:6px 0}
+.row label{font-size:.86rem}
+.row output{font-variant-numeric:tabular-nums;font-size:.82rem;color:var(--muted)}
+.row input[type=range]{grid-column:1/3;width:100%}
+.row.off{opacity:.4}
+.presets{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px}
+.presets button{flex:1 1 100px;border:1px solid var(--line);background:var(--btn);color:var(--ink);border-radius:6px;padding:5px 8px;cursor:pointer;font:inherit;font-size:.8rem;line-height:1.25}
+.checks{display:flex;flex-direction:column;gap:4px;font-size:.88rem;margin-top:6px}
+.legend{font-size:.84rem;color:var(--muted)}
+.c-v{color:var(--v)} .c-vg{color:var(--vg)} .c-a{color:var(--a)} .c-n{color:var(--n)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Véhicule Clever : glissement et basculement en virage</h1>
+  <p>Route R (R<sub>g</sub>, centre O) · 0 : groupe motopropulseur (<span class="vec">OC</span> = R<sub>C</sub> <span class="vec">x</span><sub>0</sub>) · 1 : habitacle, pivot d'axe (C, <span class="vec">y</span><sub>0</sub>), <span class="vec">CG</span> = e <span class="vec">z</span><sub>1</sub> · 2 et 3 : roues arrière, contacts en A (extérieur, <span class="vec">CA</span> = <sup>l</sup>⁄<sub>2</sub> <span class="vec">x</span><sub>0</sub> − r <span class="vec">z</span><sub>0</sub>) et B (intérieur).</p>
+</header>
+<main>
+  <section class="stage">
+    <div class="modes" id="modes">
+      <button data-mode="manuel" class="on"><b>Vitesse au curseur</b><span>le conducteur choisit V</span></button>
+      <button data-mode="rampe"><b>Accélération progressive</b><span>V augmente de 1,5 km/h par seconde</span></button>
+    </div>
+    <div class="views">
+      <div>
+        <div class="cap">Vue de dessus (plan <i>x<sub>g</sub>, y<sub>g</sub></i>) — véhicule agrandi ×4</div>
+        <canvas id="cv"></canvas>
+      </div>
+      <div>
+        <div class="cap">Vue de l'arrière (plan <i>x<sub>0</sub>, z<sub>0</sub></i>) — à l'échelle</div>
+        <canvas id="face"></canvas>
+      </div>
+    </div>
+    <canvas id="plot"></canvas>
+    <div class="bar">
+      <button id="play">⏸ Pause</button>
+      <button id="reset">↺ Remettre sur le cercle</button>
+      <span class="sp"></span>
+      <label>Vitesse de lecture
+        <select id="speed"><option value="0.25">×0,25</option><option value="0.5">×0,5</option><option value="1" selected>×1</option><option value="2">×2</option></select>
+      </label>
+    </div>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h2>Conditions de tenue de route</h2>
+      <h3>Non-glissement (adhérence en A et B)</h3>
+      <div class="formula">
+        (R<sub>C</sub> + e sin α)<span class="frac"><span>V<sup>2</sup></span><span>R<sub>C</sub><sup>2</sup></span></span> &lt; f · g
+      </div>
+      <h3>Non-basculement (N<sub>B</sub> &gt; 0)</h3>
+      <div class="formula">
+        (R<sub>C</sub> + e sin α)<span class="frac"><span>V<sup>2</sup></span><span>R<sub>C</sub><sup>2</sup></span></span> &lt;
+        <span class="frac"><span>(<sup>l</sup>⁄<sub>2</sub> − e sin α) g</span><span>r + e cos α</span></span>
+      </div>
+      <div class="status ok" id="status">Ni glissement ni basculement</div>
+      <div class="nums">
+        <span>Vitesse V</span><span id="n-v"></span>
+        <span>V limite de glissement</span><span id="n-vg"></span>
+        <span>V limite de basculement</span><span id="n-vb"></span>
+        <span>Phénomène limitant</span><span id="n-lim"></span>
+        <span class="sep"></span>
+        <span class="c-a">Accélération nécessaire (R<sub>C</sub>+e sin α)V²/R<sub>C</sub>²</span><span id="n-a" class="c-a"></span>
+        <span>Seuil de glissement f · g</span><span id="n-fg"></span>
+        <span>Seuil de basculement</span><span id="n-ab"></span>
+        <span class="sep"></span>
+        <span class="c-n">N<sub>A</sub> / m g (roue extérieure)</span><span id="n-na" class="c-n"></span>
+        <span class="c-n">N<sub>B</sub> / m g (roue intérieure)</span><span id="n-nb" class="c-n"></span>
+        <span>Angle de basculement φ autour de A</span><span id="n-phi"></span>
+        <span class="c-vg">Vitesse de glissement <span class="vec">V</span>(A∈2/R<sub>g</sub>)·<span class="vec">x</span><sub>0</sub></span><span id="n-g" class="c-vg"></span>
+        <span>Écart à la trajectoire r<sub>C</sub> − R<sub>C</sub></span><span id="n-dr"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Paramètres</h2>
+      <div class="presets">
+        <button data-p="clever">Clever non inclinable<br>l = 0,9 m, α = 0</button>
+        <button data-p="incline">Clever incliné<br>l = 0,9 m, α = −38°</button>
+        <button data-p="voiture">Voiture<br>l = 1,5 m, α = 0</button>
+      </div>
+      <div class="row" id="row-v"><label for="v">Vitesse V du point C</label><output id="o-v"></output>
+        <input type="range" id="v" min="10" max="100" step="1" value="30"></div>
+      <div class="row"><label for="rc">Rayon du virage R<sub>C</sub></label><output id="o-rc"></output>
+        <input type="range" id="rc" min="10" max="60" step="1" value="20"></div>
+      <div class="row"><label for="f">Coefficient d'adhérence f</label><output id="o-f"></output>
+        <input type="range" id="f" min="0.1" max="1.1" step="0.05" value="0.8"></div>
+      <div class="row"><label for="al">Inclinaison de l'habitacle α</label><output id="o-al"></output>
+        <input type="range" id="al" min="-45" max="45" step="1" value="0"></div>
+      <div class="row"><label for="l">Voie arrière l = AB</label><output id="o-l"></output>
+        <input type="range" id="l" min="0.5" max="1.8" step="0.05" value="0.9"></div>
+      <div class="row"><label for="e">Position du centre de gravité e = CG</label><output id="o-e"></output>
+        <input type="range" id="e" min="0" max="1.2" step="0.05" value="0.5"></div>
+      <div class="row"><label for="r">Rayon des roues r</label><output id="o-r"></output>
+        <input type="range" id="r" min="0.2" max="0.45" step="0.01" value="0.3"></div>
+      <div class="checks">
+        <label><input type="checkbox" id="c-frames" checked> Repères R<sub>g</sub> et R<sub>0</sub>, angle θ</label>
+        <label><input type="checkbox" id="c-vec" checked> Vecteurs vitesse</label>
+        <label><input type="checkbox" id="c-acc" checked> Accélération <span class="vec">a</span>(G/R<sub>g</sub>)</label>
+        <label><input type="checkbox" id="c-forces" checked> Actions mécaniques (vue arrière)</label>
+        <label><input type="checkbox" id="c-trace" checked> Trajectoire de C</label>
+      </div>
+      <p class="legend" style="margin-top:8px">α &gt; 0 : habitacle incliné vers l'extérieur du virage (convention du sujet). Le vrai Clever s'incline vers l'intérieur (α &lt; 0).</p>
+      <p class="legend">Vue arrière : la droite d'action de m<span class="vec">g</span> − m<span class="vec">a</span>(G/R<sub>g</sub>) coupe le sol en I. Tant que I reste entre A et B, la roue intérieure reste au sol ; si I passe au-delà de A, le véhicule bascule autour de A.</p>
+      <p class="legend">Modèle : le conducteur maintient V = <span class="vec">V</span>(C/R<sub>g</sub>)·<span class="vec">y</span><sub>0</sub>. En glissement, l'effort tangentiel est saturé (f m g). Au basculement, le véhicule (supposé rigide, rayon de giration 0,3 m autour de G) pivote autour de l'arête de contact en A ; N<sub>A</sub>, N<sub>B</sub> sont calculés en régime permanent.</p>
+    </div>
+  </aside>
+</main>
+
+<script>
+(() => {
+  const g0 = 9.81;
+  const DEMI_ROUTE = 4;                       // demi-largeur de la chaussée (m)
+  const K2 = 0.09;                            // carré du rayon de giration autour de G (m²)
+  const PHI_RENV = 75*Math.PI/180;            // véhicule couché : renversement
+  const prm = { v: 30, rc: 20, f: 0.8, al: 0, e: 0.5, l: 0.9, r: 0.3 };
+  const opt = { frames: true, vec: true, acc: true, forces: true, trace: true };
+  const st = { mode: 'manuel', playing: true, speed: 1, t: 0, r: 20, rp: 0, th: -Math.PI/2, V: 30/3.6,
+               out: false, phi: 0, phip: 0, renv: false, aEff: 0 };
+  let trace = [], hist = [];
+
+  const $ = id => document.getElementById(id);
+  const cv = $('cv'), ctx = cv.getContext('2d');
+  const fc = $('face'), fctx = fc.getContext('2d');
+  const pl = $('plot'), pctx = pl.getContext('2d');
+  let col = {};
+  function readColors(){
+    const cs = getComputedStyle(document.documentElement);
+    ['bg','panel','ink','muted','line','ground','grid','road','roadedge','s0','s1','s2','s3','v','vg','a','n','p','ok','ko','warn']
+      .forEach(k => col[k] = cs.getPropertyValue('--'+k).trim());
+  }
+  readColors();
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readColors);
+
+  // ---------- modèle ----------
+  const rad = () => prm.al*Math.PI/180;
+  const sa = () => Math.sin(rad()), ca = () => Math.cos(rad());
+  const fg = () => prm.f*g0;
+  const aBasc = () => g0*(prm.l/2 - prm.e*sa())/(prm.r + prm.e*ca());     // seuil de basculement
+  const vlimA = a => a <= 0 ? 0 : prm.rc*Math.sqrt(a/(prm.rc + prm.e*sa()));
+  const vGlis = () => vlimA(fg()), vBasc = () => vlimA(aBasc());
+  const aReq = V => (prm.rc + prm.e*sa())*V*V/(prm.rc*prm.rc);              // pour rester sur le cercle Rc
+  // G par rapport à A dans (x0, z0), véhicule non basculé
+  const pGA = () => [prm.e*sa() - prm.l/2, prm.r + prm.e*ca()];
+  const rot = (p, phi) => [p[0]*Math.cos(phi) + p[1]*Math.sin(phi), -p[0]*Math.sin(phi) + p[1]*Math.cos(phi)];
+  // efforts normaux (régime permanent, rapportés à m g)
+  function normales(){
+    if (st.phi > 1e-4 || st.renv) return [1, 0];
+    const nb = ((prm.l/2 - prm.e*sa()) - (prm.r + prm.e*ca())*st.aEff/g0)/prm.l;
+    return [1 - nb, nb];
+  }
+
+  function step(dt){
+    if (st.mode === 'rampe' && !st.renv && !st.out){
+      st.V = Math.min(st.V + 1.5/3.6*dt, 100/3.6);
+      prm.v = st.V*3.6; $('v').value = Math.round(prm.v); $('o-v').textContent = Math.round(prm.v) + ' km/h';
+    } else if (st.mode === 'manuel') st.V = prm.v/3.6;
+    if (st.out || st.renv) return;
+    // glissement radial
+    const thp = st.V/st.r;
+    const aNeed = (st.r + prm.e*sa())*thp*thp;
+    const exces = aNeed - fg();
+    let rpp = 0;
+    if (st.rp > 0 || exces > 0) rpp = exces;                 // glissement : adhérence saturée
+    st.rp = Math.max(0, st.rp + rpp*dt);
+    st.r += st.rp*dt;
+    st.th += thp*dt;
+    st.t += dt;
+    st.aEff = st.rp > 1e-4 ? fg() : aNeed;                  // accélération normale réellement obtenue
+    // basculement autour de A : (k² + AG²) φ'' = a·zAG + g·xAG  (par unité de masse)
+    const p = rot(pGA(), st.phi);
+    const couple = st.aEff*p[1] + g0*p[0];
+    if (st.phi > 0 || couple > 0){
+      st.phip += couple/(K2 + p[0]*p[0] + p[1]*p[1])*dt;
+      st.phi += st.phip*dt;
+      if (st.phi <= 0){ st.phi = 0; st.phip = 0; }
+      if (st.phi >= PHI_RENV){ st.phi = PHI_RENV; st.phip = 0; st.renv = true; }
+    }
+    if (st.r > prm.rc + DEMI_ROUTE) st.out = true;
+    if (opt.trace){ trace.push([st.r*Math.cos(st.th), st.r*Math.sin(st.th), st.rp > 1e-4 ? 2 : (st.phi > 1e-3 ? 1 : 0)]); if (trace.length > 3000) trace.shift(); }
+  }
+  function resetCircle(){
+    st.r = prm.rc; st.rp = 0; st.out = false; st.phi = 0; st.phip = 0; st.renv = false; trace = []; hist = []; st.t = 0;
+    if (st.mode === 'rampe'){ st.V = Math.max(10/3.6, 0.75*Math.min(vGlis(), vBasc())); }
+    st.aEff = aReq(st.V);
+  }
+
+  // ---------- dessin : outils ----------
+  let dpr = 1;
+  function fit(c){ const r = c.getBoundingClientRect(); c.width = Math.round(r.width*dpr); c.height = Math.round(r.height*dpr); return [r.width, r.height]; }
+  let W=0,H=0,FW=0,FH=0,PW=0,PH=0;
+  function resize(){ dpr = window.devicePixelRatio || 1; [W,H] = fit(cv); [FW,FH] = fit(fc); [PW,PH] = fit(pl); }
+  window.addEventListener('resize', resize);
+
+  function arrowPx(c, a, b, color, width, dashed){
+    const dx=b[0]-a[0], dy=b[1]-a[1], len=Math.hypot(dx,dy);
+    if (len < 2) return;
+    const ux=dx/len, uy=dy/len, h=Math.min(11, len*0.45), w=h*0.45;
+    c.save(); c.strokeStyle=color; c.fillStyle=color; c.lineWidth=width; c.lineCap='round';
+    if (dashed) c.setLineDash([5,4]);
+    c.beginPath(); c.moveTo(a[0],a[1]); c.lineTo(b[0]-ux*h*0.8, b[1]-uy*h*0.8); c.stroke(); c.setLineDash([]);
+    c.beginPath(); c.moveTo(b[0],b[1]); c.lineTo(b[0]-ux*h-uy*w, b[1]-uy*h+ux*w); c.lineTo(b[0]-ux*h+uy*w, b[1]-uy*h-ux*w); c.closePath(); c.fill();
+    c.restore();
+  }
+  function vlabel(c, x, y, letter, rest, color, size){
+    size = size || 14;
+    c.save(); c.fillStyle=color;
+    const fi = `italic ${size}px "Times New Roman", Times, serif`, fn = `${size}px "Times New Roman", Times, serif`;
+    c.font = fi; const wl = c.measureText(letter).width; c.font = fn; const wr = c.measureText(rest).width;
+    x -= (wl+wr)/2;
+    c.lineWidth = 4; c.strokeStyle = col.ground; c.lineJoin='round';
+    c.font = fi; c.strokeText(letter, x, y); c.font = fn; c.strokeText(rest, x+wl, y);
+    c.font = fi; c.fillText(letter, x, y); c.font = fn; c.fillText(rest, x+wl, y);
+    c.strokeStyle=color; c.lineWidth=1.1; const yy = y - size*0.82;
+    c.beginPath(); c.moveTo(x, yy); c.lineTo(x+wl+1, yy); c.stroke();
+    c.beginPath(); c.moveTo(x+wl+2, yy); c.lineTo(x+wl-2, yy-2.5); c.lineTo(x+wl-2, yy+2.5); c.closePath(); c.fill();
+    c.restore();
+  }
+  function text(c, s, x, y, color, size, align, bold){
+    c.save(); c.font = `${bold?'600 ':''}${size||13}px "Helvetica Neue", Arial, sans-serif`;
+    c.textAlign = align||'left'; c.lineWidth=4; c.strokeStyle=col.ground; c.lineJoin='round';
+    c.strokeText(s,x,y); c.fillStyle=color; c.fillText(s,x,y); c.restore();
+  }
+  function badge(c, x, y, s, color){
+    c.save(); c.font = '600 13px "Helvetica Neue", Arial, sans-serif';
+    const w = c.measureText(s).width + 18;
+    c.fillStyle = col.panel; c.strokeStyle = color; c.lineWidth = 1.5;
+    c.beginPath(); c.roundRect(x-w/2, y-13, w, 24, 6); c.fill(); c.stroke();
+    c.fillStyle = color; c.textAlign='center'; c.fillText(s, x, y+4); c.restore();
+  }
+
+  // ---------- vue de dessus ----------
+  const EXAG = 4;          // agrandissement du véhicule
+  function drawTop(){
+    const c = ctx; c.setTransform(dpr,0,0,dpr,0,0);
+    c.fillStyle = col.ground; c.fillRect(0,0,W,H);
+    const R = prm.rc, ext = R + DEMI_ROUTE + 2.5;
+    const k = Math.min(W,H)/2/ext, cx = W/2, cy = H/2;
+    const S = p => [cx + p[0]*k, cy - p[1]*k];
+    // route
+    c.save(); c.fillStyle = col.road;
+    c.beginPath(); c.arc(cx, cy, (R+DEMI_ROUTE)*k, 0, 2*Math.PI); c.arc(cx, cy, Math.max(0,(R-DEMI_ROUTE))*k, 0, 2*Math.PI, true); c.fill('evenodd');
+    c.strokeStyle = col.roadedge; c.lineWidth = 1.5;
+    c.beginPath(); c.arc(cx, cy, (R+DEMI_ROUTE)*k, 0, 2*Math.PI); c.stroke();
+    c.beginPath(); c.arc(cx, cy, (R-DEMI_ROUTE)*k, 0, 2*Math.PI); c.stroke();
+    c.strokeStyle = col.muted; c.globalAlpha = .7; c.setLineDash([10,4,2,4]); c.lineWidth = 1;
+    c.beginPath(); c.arc(cx, cy, R*k, 0, 2*Math.PI); c.stroke(); c.restore();
+    { const p = S([R*Math.cos(-2.5), R*Math.sin(-2.5)]); text(c, 'cercle de rayon Rc', p[0]-8, p[1]+16, col.muted, 12, 'right'); }
+
+    // trace de C : vert = adhérence, orange = basculement, rouge = glissement
+    if (opt.trace && trace.length > 1){
+      c.save(); c.lineWidth = 2.2; c.lineCap = 'round';
+      for (let i=1;i<trace.length;i++){
+        const a = S(trace[i-1]), b = S(trace[i]);
+        c.strokeStyle = [col.ok, col.warn, col.ko][trace[i][2]]; c.globalAlpha = .8;
+        c.beginPath(); c.moveTo(a[0],a[1]); c.lineTo(b[0],b[1]); c.stroke();
+      }
+      c.restore();
+    }
+
+    const th = st.th, x0 = [Math.cos(th), Math.sin(th)], y0 = [-Math.sin(th), Math.cos(th)];
+    const C = [st.r*x0[0], st.r*x0[1]];
+    const P = (u, v) => [C[0] + EXAG*(u*x0[0] + v*y0[0]), C[1] + EXAG*(u*x0[1] + v*y0[1])];   // repère véhicule agrandi
+    const d = prm.l/2, Rr = prm.r, lw = 0.16;
+
+    // repères
+    if (opt.frames){
+      const Lg = R*0.45;
+      arrowPx(c, S([0,0]), S([Lg,0]), col.muted, 1.3); arrowPx(c, S([0,0]), S([0,Lg]), col.muted, 1.3);
+      vlabel(c, S([Lg,0])[0]+4, S([Lg,0])[1]+18, 'x', 'g', col.muted, 13);
+      vlabel(c, S([0,Lg])[0]-14, S([0,Lg])[1]+4, 'y', 'g', col.muted, 13);
+      c.save(); c.strokeStyle = col.ink; c.globalAlpha = .55; c.lineWidth = 1; c.setLineDash([4,4]);
+      c.beginPath(); c.moveTo(...S([0,0])); c.lineTo(...S(C)); c.stroke(); c.restore();
+      arrowPx(c, S([0,0]), S([Lg*0.8*y0[0], Lg*0.8*y0[1]]), col.ink, 1.3);
+      { const q = S([Lg*0.8*y0[0]*1.12, Lg*0.8*y0[1]*1.12]); vlabel(c, q[0], q[1]+5, 'y', '0', col.ink, 13); }
+      { const r1 = st.r + EXAG*d + 0.6, r2 = r1 + 1.6;
+        const q = S([r2*x0[0], r2*x0[1]]); arrowPx(c, S([r1*x0[0], r1*x0[1]]), q, col.ink, 1.3); vlabel(c, q[0]+8, q[1]+14, 'x', '0', col.ink, 13); }
+      const ra = R*0.22, thw = Math.atan2(Math.sin(th), Math.cos(th));   // theta ramené dans ]-pi, pi]
+      c.save(); c.strokeStyle = col.ink; c.lineWidth = 1;
+      c.beginPath(); c.arc(cx, cy, ra*k, 0, -thw, thw > 0); c.stroke(); c.restore();
+      { const q = S([ra*1.35*Math.cos(thw/2), ra*1.35*Math.sin(thw/2)]); text(c, 'θ', q[0]-4, q[1]+5, col.ink, 15); }
+      { const q = S([0,0]); c.fillStyle = col.ink; c.beginPath(); c.arc(q[0],q[1],3,0,7); c.fill(); text(c, 'O', q[0]-16, q[1]+16, col.ink, 14, 'left', true); }
+    }
+
+    // véhicule : essieu (0), roues (2, 3), habitacle (1)
+    const bascule = st.phi > 1e-3;
+    c.save(); c.lineCap = 'round';
+    const line = (p, q, color, w) => { c.strokeStyle = color; c.lineWidth = w; c.beginPath(); c.moveTo(...S(p)); c.lineTo(...S(q)); c.stroke(); };
+    c.fillStyle = col.s1; c.globalAlpha = .18;
+    const hb = [P(-0.38,-0.35), P(0.38,-0.35), P(0.38,1.1), P(0,1.45), P(-0.38,1.1)];
+    c.beginPath(); c.moveTo(...S(hb[0])); hb.slice(1).forEach(p => c.lineTo(...S(p))); c.closePath(); c.fill();
+    c.globalAlpha = 1; c.strokeStyle = col.s1; c.lineWidth = 1.2; c.stroke();
+    line(P(-d,0), P(d,0), col.s0, 3);
+    [[d, col.s2, 0.9],[-d, col.s3, bascule ? 0.3 : 0.9]].forEach(([u,color,alpha]) => {
+      c.fillStyle = color; c.globalAlpha = alpha;
+      const q = [P(u-lw/2,-Rr), P(u+lw/2,-Rr), P(u+lw/2,Rr), P(u-lw/2,Rr)];
+      c.beginPath(); c.moveTo(...S(q[0])); q.slice(1).forEach(p => c.lineTo(...S(p))); c.closePath(); c.fill();
+    });
+    c.globalAlpha = 1;
+    line(P(0,-0.25), P(0,0.25), col.s1, 2.5);
+    c.restore();
+    const eG = prm.e*sa();
+    const G = [C[0] + eG*x0[0]*EXAG, C[1] + eG*x0[1]*EXAG];
+    { const q = S(G); c.fillStyle = col.s1; c.beginPath(); c.arc(q[0],q[1],4,0,7); c.fill(); }
+    { const q = S(C); c.fillStyle = col.ink; c.beginPath(); c.arc(q[0],q[1],2.5,0,7); c.fill(); text(c, 'C', q[0]-6-14*y0[0], q[1]+14*y0[1]+4, col.ink, 13, 'left', true); }
+    const A = P(d, 0), B = P(-d, 0);
+    text(c, 'A', S(A)[0]+8, S(A)[1]-6, col.s2, 12, 'left', true);
+    text(c, bascule ? 'B (décollée)' : 'B', S(B)[0]+8, S(B)[1]-6, col.s3, 12, 'left', true);
+
+    // vecteurs
+    const kv = 0.28*k;
+    const glisse = st.rp > 1e-4;
+    if (opt.vec && !st.renv){
+      const V = [st.V*y0[0] + st.rp*x0[0], st.V*y0[1] + st.rp*x0[1]];
+      const a = S(C), b = [a[0] + V[0]*kv, a[1] - V[1]*kv];
+      arrowPx(c, a, b, col.v, 2.6);
+      const u = Math.hypot(V[0],V[1]);
+      vlabel(c, b[0] + V[0]/u*26, b[1] - V[1]/u*26 + 5, 'V', '(C/Rg)', col.v, 14);
+      if (glisse){
+        [A,B].forEach((p, i) => { const s = S(p), e = [s[0] + st.rp*x0[0]*kv*3, s[1] - st.rp*x0[1]*kv*3]; arrowPx(c, s, e, col.vg, 2.6);
+          if (i===0) vlabel(c, e[0] + x0[0]*30, e[1] - x0[1]*30 + 5, 'V', '(A∈2/Rg)', col.vg, 13); });
+      }
+    }
+    if (opt.acc && !st.renv){
+      const ka = 0.55*k;
+      const s = S(G), e = [s[0] - st.aEff*x0[0]*ka, s[1] + st.aEff*x0[1]*ka];
+      arrowPx(c, s, e, col.a, 2.2);
+      vlabel(c, e[0] - x0[0]*22, e[1] + x0[1]*22 + 5, 'a', '(G/Rg)', col.a, 13);
+    }
+    if (opt.vec && glisse) text(c, 'vitesses de glissement ×3', 12, H-34, col.vg, 12);
+    text(c, `t = ${st.t.toFixed(1).replace('.',',')} s`, 12, 22, col.muted, 12.5);
+    if (st.renv) badge(c, W/2, H/2, '⚠ Renversement : remettre sur le cercle', col.ko);
+    else if (st.out) badge(c, W/2, H/2, '⚠ Sortie de route : remettre sur le cercle', col.ko);
+    else if (bascule) badge(c, W/2, 26, 'Basculement : roue intérieure B décollée', col.warn);
+    else if (glisse) badge(c, W/2, 26, 'Glissement : V(A∈2/Rg) ≠ 0', col.ko);
+  }
+
+  // ---------- vue de l'arrière (plan x0, z0), à l'échelle ----------
+  function drawFace(){
+    const c = fctx; c.setTransform(dpr,0,0,dpr,0,0);
+    c.fillStyle = col.ground; c.fillRect(0,0,FW,FH);
+    const l2 = prm.l/2, r = prm.r, e = prm.e, al = rad(), s = sa(), co = ca();
+    const yG = FH - 62;                                          // ordonnée écran du sol
+    const k = Math.min(FW/(prm.l + 1.9), (yG - 30)/(r + e + 0.9));
+    const Cx = FW*0.6, Cy = yG - r*k;
+    const S = p => [Cx - p[0]*k, Cy - p[1]*k];                   // x0 vers la gauche (vue suivant +y0)
+    const A = [l2, -r];
+    const T = p => { const q = rot([p[0]-A[0], p[1]-A[1]], st.phi); return [A[0]+q[0], A[1]+q[1]]; };   // basculement autour de A
+    const TS = p => S(T(p));
+    // sol
+    c.save(); c.strokeStyle = col.ink; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(0, yG); c.lineTo(FW, yG); c.stroke();
+    c.lineWidth = 1; c.globalAlpha=.5;
+    for (let x = 0; x < FW+20; x += 10){ c.beginPath(); c.moveTo(x, yG); c.lineTo(x-8, yG+8); c.stroke(); }
+    c.restore();
+    text(c, 'vers O →', FW-68, yG+20, col.muted, 12);
+    text(c, '← extérieur du virage', 6, yG+20, col.muted, 12);
+    const line = (p, q, color, w, dash) => { c.save(); c.strokeStyle = color; c.lineWidth = w; c.lineCap='round'; if (dash) c.setLineDash(dash); c.beginPath(); c.moveTo(...TS(p)); c.lineTo(...TS(q)); c.stroke(); c.restore(); };
+    // habitacle (silhouette) centrée sur l'axe (C, z1)
+    {
+      const z1 = [s, co], x1 = [co, -s];
+      const P1 = (u, w) => [u*x1[0] + w*z1[0], u*x1[1] + w*z1[1]];
+      const pts = [P1(-0.42,-0.05), P1(0.42,-0.05), P1(0.44,e+0.25), P1(0.3,e+0.62), P1(-0.3,e+0.62), P1(-0.44,e+0.25)];
+      c.save(); c.fillStyle = col.s1; c.globalAlpha = .13; c.strokeStyle = col.s1; c.lineWidth = 1.2; c.lineJoin = 'round';
+      c.beginPath(); c.moveTo(...TS(pts[0])); pts.slice(1).forEach(p => c.lineTo(...TS(p))); c.closePath(); c.fill();
+      c.globalAlpha = .7; c.stroke(); c.restore();
+    }
+    // essieu, roues
+    line([l2+0.08,0], [-l2-0.08,0], col.s0, 3);
+    line([l2,-r], [l2,r], col.s2, 8);
+    line([-l2,-r], [-l2,r], col.s3, 8);
+    // axe z0 et mât C-G
+    line([0,0], [0,e+0.85], col.muted, 1, [4,4]);
+    const G = [e*s, e*co];
+    line([0,0], [(e+0.2)*s, (e+0.2)*co], col.s1, 3);
+    { const q = TS([0,0]); c.fillStyle = col.panel; c.strokeStyle = col.s0; c.lineWidth = 2; c.beginPath(); c.arc(q[0],q[1],6,0,7); c.fill(); c.stroke(); }
+    const qG = TS(G);
+    { c.fillStyle = col.s1; c.beginPath(); c.arc(qG[0],qG[1],5,0,7); c.fill(); text(c, 'G', qG[0]+8, qG[1]-6, col.s1, 13, 'left', true); }
+    text(c, 'C', TS([0,0])[0]+8, TS([0,0])[1]+16, col.ink, 13, 'left', true);
+    const qA = TS(A), qB = TS([-l2,-r]);
+    text(c, 'A', qA[0]+6, qA[1]+16, col.s2, 12, 'left', true);
+    text(c, 'B', qB[0]-14, qB[1]+16, col.s3, 12, 'left', true);
+    // angle alpha
+    if (Math.abs(al) > 0.01){
+      const ra = 0.38*k, q = TS([0,0]), base = -Math.PI/2 - st.phi;
+      c.save(); c.strokeStyle = col.ink; c.lineWidth = 1; c.beginPath();
+      c.arc(q[0], q[1], ra, base, base - al, al > 0); c.stroke(); c.restore();
+      const am = base - al/2;
+      text(c, 'α', q[0] + ra*1.3*Math.cos(am) - 4, q[1] + ra*1.3*Math.sin(am) + 5, col.ink, 14);
+    }
+    // angle de basculement
+    if (st.phi > 0.01){
+      const L = prm.l*0.75*k;
+      c.save(); c.strokeStyle = col.warn; c.lineWidth = 1.2; c.setLineDash([4,3]);
+      c.beginPath(); c.moveTo(qA[0], qA[1]); c.lineTo(qA[0] + L, qA[1]); c.stroke(); c.setLineDash([]);
+      c.beginPath(); c.arc(qA[0], qA[1], L*0.8, 0, -st.phi, true); c.stroke(); c.restore();
+      text(c, `φ = ${fr(st.phi*180/Math.PI,0)}°`, qA[0] + L*0.85*Math.cos(st.phi/2) + 4, qA[1] - L*0.85*Math.sin(st.phi/2), col.warn, 13, 'left', true);
+    }
+    // repère
+    { const a = S([l2+0.35, 0.05]), b = S([l2+0.75, 0.05]); arrowPx(c, a, b, col.ink, 1.3); vlabel(c, b[0]+2, b[1]-8, 'x', '0', col.ink, 13); }
+    vlabel(c, TS([0,e+0.85])[0]+14, TS([0,e+0.85])[1]+6, 'z', '0', col.muted, 13);
+
+    // actions mécaniques : poids, « force d'inertie » − m a(G), efforts normaux
+    const kf = 0.35*k/g0;    // px par (m/s²) : m g ↔ 0,35 m
+    if (opt.forces){
+      arrowPx(c, qG, [qG[0], qG[1] + g0*kf], col.p, 2);
+      text(c, 'mg', qG[0]+6, qG[1] + g0*kf*0.6, col.p, 12, 'left', true);
+      if (st.aEff > 0.05 && !st.renv){
+        arrowPx(c, qG, [qG[0] - st.aEff*kf, qG[1]], col.a, 2, true);
+        text(c, '−m a(G)', qG[0] - st.aEff*kf - 4, qG[1] - 8, col.a, 12, 'right');
+      }
+      // droite d'action de m g − m a(G) et intersection I avec le sol
+      const Gw = T(G), zs = -r, tt = (Gw[1] - zs)/g0, Ix = Gw[0] + st.aEff*tt;
+      const qI = S([Ix, zs]);
+      const dedans = Ix <= l2 + 1e-6 && Ix >= -l2;
+      c.save(); c.strokeStyle = dedans ? col.ok : col.ko; c.lineWidth = 1.3; c.setLineDash([6,4]);
+      c.beginPath(); c.moveTo(qG[0], qG[1]); c.lineTo(qI[0], qI[1]); c.stroke(); c.setLineDash([]);
+      c.lineWidth = 2; c.beginPath(); c.moveTo(qI[0]-5, qI[1]-5); c.lineTo(qI[0]+5, qI[1]+5); c.moveTo(qI[0]-5, qI[1]+5); c.lineTo(qI[0]+5, qI[1]-5); c.stroke(); c.restore();
+      text(c, 'I', qI[0]-3, qI[1]+18, dedans ? col.ok : col.ko, 13, 'left', true);
+      // N_A, N_B
+      const [na, nb] = normales();
+      const kn = 0.4*k;
+      if (na > 0.01) arrowPx(c, qA, [qA[0], qA[1] - na*kn], col.n, 2.6);
+      if (nb > 0.01 && st.phi < 1e-3) arrowPx(c, qB, [qB[0], qB[1] - nb*kn], col.n, 2.6);
+      if (na > 0.01) vlabel(c, qA[0] - 16, qA[1] - na*kn + 4, 'N', 'A', col.n, 13);
+      if (nb > 0.01 && st.phi < 1e-3) vlabel(c, qB[0] + 16, qB[1] - nb*kn + 4, 'N', 'B', col.n, 13);
+    }
+    if (opt.acc) text(c, `a(G/Rg) = ${fr(st.aEff,2)} m/s²`, 8, 18, col.a, 12);
+
+    // jauge : accélération / seuils
+    const gy = FH - 8, gx0 = 10, gw = FW - 20, ab = aBasc(), amax = Math.max(12, fg()*1.35, ab*1.35);
+    const aN = aReq(st.V);
+    c.save(); c.fillStyle = col.grid; c.fillRect(gx0, gy-8, gw, 8);
+    c.fillStyle = aN < Math.min(fg(), ab) ? col.ok : (ab < fg() ? col.warn : col.ko);
+    c.fillRect(gx0, gy-8, Math.min(gw, gw*aN/amax), 8);
+    const mark = (a, lab, color, up) => { const x = gx0 + gw*Math.max(0,a)/amax; c.strokeStyle = color; c.lineWidth = 2; c.beginPath(); c.moveTo(x, gy-12); c.lineTo(x, gy+2); c.stroke(); text(c, lab, x, gy-15, color, 11, 'center', true); };
+    mark(fg(), 'f g', col.ko); mark(ab, 'bascul.', col.warn);
+    c.restore();
+  }
+
+  // ---------- courbes ----------
+  const TWIN = 20;   // fenêtre de temps (s)
+  function drawPlot(){
+    const c = pctx; c.setTransform(dpr,0,0,dpr,0,0);
+    c.fillStyle = col.ground; c.fillRect(0,0,PW,PH);
+    const ml = 34, mr = 10, h1 = (PH-34)*0.55, h2 = (PH-34)*0.45;
+    const t1 = Math.max(TWIN, st.t), t0 = t1 - TWIN;
+    const X = t => ml + (PW-ml-mr)*(t-t0)/TWIN;
+    const ab = aBasc(), amax = Math.max(12, fg()*1.4, ab*1.4);
+    const Ya = a => 12 + h1*(1 - Math.max(0, Math.min(a,amax))/amax);
+    const y2 = 12 + h1 + 20;
+    const Yn = n => y2 + h2*(1 - Math.max(0, Math.min(n,1.2))/1.2);
+    // zones
+    c.save(); c.globalAlpha = .09;
+    c.fillStyle = col.ko; c.fillRect(ml, 12, PW-ml-mr, Ya(fg())-12);
+    c.fillStyle = col.warn; c.fillRect(ml, 12, PW-ml-mr, Ya(ab)-12);
+    c.restore();
+    c.save(); c.strokeStyle = col.muted; c.lineWidth = 1;
+    c.beginPath(); c.moveTo(ml, 12); c.lineTo(ml, 12+h1); c.lineTo(PW-mr, 12+h1); c.stroke();
+    c.beginPath(); c.moveTo(ml, Yn(1.2)); c.lineTo(ml, Yn(0)); c.lineTo(PW-mr, Yn(0)); c.stroke();
+    c.setLineDash([2,3]); c.beginPath(); c.moveTo(ml, Yn(1)); c.lineTo(PW-mr, Yn(1)); c.stroke(); c.beginPath(); c.moveTo(ml, Yn(0.5)); c.lineTo(PW-mr, Yn(0.5)); c.stroke();
+    c.setLineDash([5,4]); c.lineWidth = 1.3;
+    c.strokeStyle = col.ko; c.beginPath(); c.moveTo(ml, Ya(fg())); c.lineTo(PW-mr, Ya(fg())); c.stroke();
+    c.strokeStyle = col.warn; c.beginPath(); c.moveTo(ml, Ya(ab)); c.lineTo(PW-mr, Ya(ab)); c.stroke();
+    c.restore();
+    text(c, 'f g', 4, Ya(fg())+4, col.ko, 11, 'left', true);
+    text(c, 'basc.', 0, Ya(ab)+4, col.warn, 10.5, 'left', true);
+    text(c, 'accélération nécessaire (m/s²)', ml+6, 24, col.a, 11.5);
+    text(c, '1', ml-10, Yn(1)+4, col.muted, 11); text(c, '0,5', ml-22, Yn(0.5)+4, col.muted, 11); text(c, '0', ml-10, Yn(0)+4, col.muted, 11);
+    text(c, 'efforts normaux N/(m g) :', ml+6, y2+8, col.n, 11.5);
+    text(c, 'N_A (trait plein), N_B (pointillés)', ml+150, y2+8, col.muted, 11);
+    text(c, 't', PW-mr-8, Yn(0)-4, col.muted, 12);
+    const curve = (key, Y, color, dash) => {
+      c.save(); c.strokeStyle = color; c.lineWidth = 2; if (dash) c.setLineDash(dash); c.beginPath(); let first = true;
+      hist.forEach(h => { if (h.t < t0) return; const x = X(h.t), y = Y(h[key]); if (first){ c.moveTo(x,y); first=false; } else c.lineTo(x,y); });
+      c.stroke(); c.restore();
+    };
+    curve('a', Ya, col.a); curve('na', Yn, col.n); curve('nb', Yn, col.n, [5,4]);
+  }
+
+  // ---------- textes et contrôles ----------
+  const fr = (v, n) => v.toFixed(n).replace('.', ',');
+  const kmh = v => `${fr(v*3.6,1)} km/h`;
+  function updateInfo(){
+    const vg = vGlis(), vb = vBasc(), a = aReq(st.V), glisse = st.rp > 1e-4, bascule = st.phi > 1e-3;
+    const [na, nb] = normales();
+    $('n-v').textContent = `${fr(st.V*3.6,0)} km/h (${fr(st.V,1)} m/s)`;
+    $('n-vg').textContent = kmh(vg);
+    $('n-vb').textContent = kmh(vb);
+    $('n-lim').textContent = vb < vg ? 'basculement' : 'glissement';
+    $('n-lim').style.color = vb < vg ? col.warn : col.ko;
+    $('n-a').textContent = `${fr(a,2)} m/s²`;
+    $('n-fg').textContent = `${fr(fg(),2)} m/s²`;
+    $('n-ab').textContent = `${fr(aBasc(),2)} m/s²`;
+    $('n-na').textContent = fr(na,2);
+    $('n-nb').textContent = fr(nb,2);
+    $('n-phi').textContent = `${fr(st.phi*180/Math.PI,1)}°`;
+    $('n-g').textContent = `${fr(st.rp,2)} m/s`;
+    $('n-dr').textContent = `${fr(st.r - prm.rc,2)} m`;
+    const s = $('status');
+    if (st.renv){ s.className = 'status ko'; s.textContent = 'Renversement du véhicule'; }
+    else if (st.out){ s.className = 'status ko'; s.textContent = 'Sortie de route'; }
+    else if (bascule){ s.className = 'status warn'; s.textContent = 'Basculement : N_B = 0, la roue B décolle'; }
+    else if (glisse){ s.className = 'status ko'; s.textContent = 'Glissement : V(A∈2/Rg) ≠ 0'; }
+    else if (st.r > prm.rc + 0.01){ s.className = 'status ok'; s.textContent = 'Adhérence retrouvée, mais sur un rayon plus grand'; }
+    else { s.className = 'status ok'; s.textContent = 'Ni glissement ni basculement'; }
+  }
+  const fmt = { v: v => `${v} km/h`, rc: v => `${v} m`, f: v => fr(v,2), al: v => `${v}°`, l: v => `${fr(v,2)} m`, e: v => `${fr(v,2)} m`, r: v => `${fr(v,2)} m` };
+  function bindRange(id, onChange){
+    const el = $(id), out = $('o-'+id);
+    const upd = () => { prm[id] = parseFloat(el.value); out.textContent = fmt[id](prm[id]); if (onChange) onChange(); };
+    el.addEventListener('input', upd); upd();
+  }
+  function setRange(id, v){ $(id).value = v; prm[id] = v; $('o-'+id).textContent = fmt[id](v); }
+  bindRange('v');
+  bindRange('rc', resetCircle);
+  ['f','al','l','e','r'].forEach(id => bindRange(id));
+  const PRESETS = {
+    clever:  { l: 0.9, al: 0,   e: 0.5, r: 0.3, f: 0.8, rc: 20 },
+    incline: { l: 0.9, al: -38, e: 0.5, r: 0.3, f: 0.8, rc: 20 },
+    voiture: { l: 1.5, al: 0,   e: 0.5, r: 0.3, f: 0.8, rc: 20 }
+  };
+  document.querySelectorAll('.presets button').forEach(b => b.addEventListener('click', () => {
+    const p = PRESETS[b.dataset.p]; Object.keys(p).forEach(k => setRange(k, p[k])); resetCircle();
+  }));
+  ['frames','vec','acc','forces','trace'].forEach(k => $('c-'+k).addEventListener('change', e => { opt[k] = e.target.checked; if (k==='trace') trace = []; }));
+  $('speed').addEventListener('change', e => st.speed = parseFloat(e.target.value));
+  function setPlaying(p){ st.playing = p; $('play').textContent = p ? '⏸ Pause' : '▶ Lecture'; }
+  $('play').addEventListener('click', () => setPlaying(!st.playing));
+  $('reset').addEventListener('click', resetCircle);
+  window.addEventListener('keydown', e => { if (e.code==='Space' && e.target.tagName!=='INPUT'){ e.preventDefault(); setPlaying(!st.playing);} });
+  document.querySelectorAll('#modes button').forEach(b => b.addEventListener('click', () => {
+    st.mode = b.dataset.mode;
+    document.querySelectorAll('#modes button').forEach(x => x.classList.toggle('on', x === b));
+    $('row-v').classList.toggle('off', st.mode === 'rampe');
+    $('v').disabled = st.mode === 'rampe';
+    resetCircle();
+    if (st.mode === 'manuel'){ prm.v = Math.round(st.V*3.6); $('v').value = prm.v; $('o-v').textContent = prm.v + ' km/h'; }
+  }));
+
+  let last = performance.now(), acc = 0;
+  function loop(now){
+    const dt = Math.min(0.05, (now-last)/1000) * st.speed; last = now;
+    if (st.playing){
+      const n = 20; for (let i=0;i<n;i++) step(dt/n);
+      acc += dt;
+      if (acc > 0.05 && !st.renv && !st.out){ acc = 0; const [na, nb] = normales(); hist.push({ t: st.t, a: aReq(st.V), na, nb }); if (hist.length > 2000) hist.shift(); }
+    }
+    drawTop(); drawFace(); drawPlot(); updateInfo();
+    requestAnimationFrame(loop);
+  }
+  resize(); resetCircle(); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
