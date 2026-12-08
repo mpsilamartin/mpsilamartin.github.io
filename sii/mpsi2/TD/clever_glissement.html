@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clever : condition de non-glissement en virage</title>
+<style>
+:root{
+  --bg:#f6f5f1; --panel:#ffffff; --ink:#1d1f24; --muted:#6b6f78; --line:#d9d7cf;
+  --ground:#eeece5; --grid:#e2e0d8; --road:#d8d5cc; --roadedge:#b9b5aa;
+  --s0:#1f5fc9; --s1:#d22c2c; --s2:#9c1f1f; --s3:#1a8a4a;
+  --v:#1f6fd1; --vg:#e07a10; --a:#7a3fc4; --ok:#1a9c5b; --ko:#d6304a; --btn:#efede6; --accent:#1d1f24;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#15171b; --panel:#1e2127; --ink:#e9e7e1; --muted:#9aa0aa; --line:#33373f;
+    --ground:#1a1d22; --grid:#262a31; --road:#2a2e35; --roadedge:#454a53;
+    --s0:#5aa2ff; --s1:#ff6b6b; --s2:#e0605a; --s3:#3fd18a;
+    --v:#5aa2ff; --vg:#ff9c3a; --a:#b58cff; --ok:#3fd18a; --ko:#ff5c74; --btn:#2a2e35; --accent:#e9e7e1;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;font-size:15px;line-height:1.45}
+header{padding:16px 20px 4px;max-width:1400px;margin:0 auto}
+h1{font-size:1.35rem;margin:0 0 2px;font-weight:600}
+header p{margin:0;color:var(--muted);font-size:.92rem}
+main{display:grid;grid-template-columns:minmax(0,1fr) 370px;gap:16px;padding:12px 20px 20px;max-width:1400px;margin:0 auto}
+@media (max-width:920px){ main{grid-template-columns:1fr;padding:10px 16px 16px} header{padding:14px 16px 4px} }
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.modes{display:flex;gap:6px;padding:10px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.modes button{flex:1 1 150px;border:1px solid var(--line);background:var(--btn);color:var(--ink);border-radius:8px;
+  padding:8px 10px;cursor:pointer;font:inherit;font-size:.9rem;text-align:left}
+.modes button b{display:block;font-size:.95rem}
+.modes button span{color:var(--muted);font-size:.8rem}
+.modes button.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--panel)}
+.views{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:0}
+@media (max-width:700px){ .views{grid-template-columns:1fr} }
+.views > div{display:flex;flex-direction:column;min-width:0}
+.views > div + div{border-left:1px solid var(--line)}
+.cap{font-size:.8rem;color:var(--muted);padding:6px 10px 0;background:var(--ground)}
+#cv{width:100%;aspect-ratio:1/1;display:block;background:var(--ground)}
+#face{width:100%;aspect-ratio:1/0.85;display:block;background:var(--ground)}
+#plot{width:100%;flex:1;min-height:170px;display:block;background:var(--ground);border-top:1px solid var(--line)}
+.bar{display:flex;gap:8px;align-items:center;padding:8px 10px;border-top:1px solid var(--line);flex-wrap:wrap}
+.bar button{border:1px solid var(--line);background:var(--btn);color:var(--ink);border-radius:6px;padding:6px 12px;cursor:pointer;font:inherit;font-size:.88rem}
+.bar .sp{flex:1}
+.bar label{font-size:.85rem;color:var(--muted);display:flex;align-items:center;gap:4px}
+aside{display:flex;flex-direction:column;gap:12px;min-width:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.card h2{font-size:1rem;margin:0 0 6px}
+.card p{margin:4px 0;font-size:.9rem}
+.formula{font-family:"Times New Roman",Times,serif;font-size:1.1rem;text-align:center;padding:6px 0 2px;line-height:1.9}
+.vec{position:relative;display:inline-block;font-style:italic}
+.vec::before{content:"";position:absolute;left:0;right:-1px;top:-1px;height:1px;background:currentColor}
+.vec::after{content:"";position:absolute;right:-2px;top:-4px;border-left:5px solid currentColor;border-top:3px solid transparent;border-bottom:3px solid transparent}
+.frac{display:inline-flex;flex-direction:column;vertical-align:middle;text-align:center;font-size:.95em;line-height:1.15}
+.frac > span:first-child{border-bottom:1px solid currentColor;padding:0 3px}
+.status{border-radius:8px;padding:8px 10px;font-weight:600;font-size:.95rem;text-align:center;margin:6px 0 2px}
+.status.ok{background:color-mix(in srgb, var(--ok) 14%, transparent);color:var(--ok)}
+.status.ko{background:color-mix(in srgb, var(--ko) 14%, transparent);color:var(--ko)}
+.nums{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:.88rem;margin-top:6px}
+.nums span:nth-child(even){font-variant-numeric:tabular-nums;text-align:right}
+.row{display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center;margin:6px 0}
+.row label{font-size:.86rem}
+.row output{font-variant-numeric:tabular-nums;font-size:.82rem;color:var(--muted)}
+.row input[type=range]{grid-column:1/3;width:100%}
+.row.off{opacity:.4}
+.checks{display:flex;flex-direction:column;gap:4px;font-size:.88rem;margin-top:6px}
+.legend{font-size:.84rem;color:var(--muted)}
+.c-v{color:var(--v)} .c-vg{color:var(--vg)} .c-a{color:var(--a)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Véhicule Clever : condition de non-glissement en virage</h1>
+  <p>Route R (R<sub>g</sub>, centre O) · 0 : groupe motopropulseur (R<sub>0</sub>, <span class="vec">OC</span> = r <span class="vec">x</span><sub>0</sub>) · 1 : habitacle, pivot d'axe (C, <span class="vec">y</span><sub>0</sub>), <span class="vec">CG</span> = e <span class="vec">z</span><sub>1</sub> · 2 et 3 : roues arrière, pivots d'axe (C, <span class="vec">x</span><sub>0</sub>), contacts en A et B.</p>
+</header>
+<main>
+  <section class="stage">
+    <div class="modes" id="modes">
+      <button data-mode="manuel" class="on"><b>Vitesse au curseur</b><span>le conducteur choisit V</span></button>
+      <button data-mode="rampe"><b>Accélération progressive</b><span>V augmente de 1,5 km/h par seconde</span></button>
+    </div>
+    <div class="views">
+      <div>
+        <div class="cap">Vue de dessus (plan <i>x<sub>g</sub>, y<sub>g</sub></i>) — véhicule agrandi, non à l'échelle</div>
+        <canvas id="cv"></canvas>
+      </div>
+      <div>
+        <div class="cap">Vue de l'arrière (plan <i>x<sub>0</sub>, z<sub>0</sub></i>)</div>
+        <canvas id="face"></canvas>
+        <canvas id="plot"></canvas>
+      </div>
+    </div>
+    <div class="bar">
+      <button id="play">⏸ Pause</button>
+      <button id="reset">↺ Remettre sur le cercle</button>
+      <span class="sp"></span>
+      <label>Vitesse de lecture
+        <select id="speed"><option value="0.25">×0,25</option><option value="0.5">×0,5</option><option value="1" selected>×1</option><option value="2">×2</option></select>
+      </label>
+    </div>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h2>Condition de non-glissement</h2>
+      <div class="formula">
+        −<span class="vec">a</span>(G/R<sub>g</sub>)·<span class="vec">x</span><sub>0</sub>
+        = (R<sub>C</sub> + e sin α)<span class="frac"><span>V<sup>2</sup></span><span>R<sub>C</sub><sup>2</sup></span></span> &lt; f · g
+        <br>
+        ⇔ V &lt; V<sub>lim</sub> = R<sub>C</sub><span style="font-size:1.25em">√</span><span style="border-top:1px solid currentColor;padding-top:1px"><span class="frac"><span>f · g</span><span>R<sub>C</sub> + e sin α</span></span></span>
+      </div>
+      <div class="status ok" id="status">Roulement sans glissement en A et B</div>
+      <div class="nums">
+        <span>Vitesse V</span><span id="n-v"></span>
+        <span>Vitesse limite V<sub>lim</sub></span><span id="n-vlim"></span>
+        <span class="c-a">Accélération nécessaire (R<sub>C</sub>+e sin α)V²/R<sub>C</sub>²</span><span id="n-a" class="c-a"></span>
+        <span>Adhérence disponible f · g</span><span id="n-fg"></span>
+        <span class="c-vg">Vitesse de glissement <span class="vec">V</span>(A∈2/R<sub>g</sub>)·<span class="vec">x</span><sub>0</sub></span><span id="n-g" class="c-vg"></span>
+        <span>Écart à la trajectoire r − R<sub>C</sub></span><span id="n-dr"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Paramètres</h2>
+      <div class="row" id="row-v"><label for="v">Vitesse V du point C</label><output id="o-v"></output>
+        <input type="range" id="v" min="10" max="100" step="1" value="45"></div>
+      <div class="row"><label for="rc">Rayon du virage R<sub>C</sub></label><output id="o-rc"></output>
+        <input type="range" id="rc" min="10" max="60" step="1" value="30"></div>
+      <div class="row"><label for="f">Coefficient d'adhérence f</label><output id="o-f"></output>
+        <input type="range" id="f" min="0.1" max="1.1" step="0.05" value="0.8"></div>
+      <div class="row"><label for="al">Inclinaison de l'habitacle α</label><output id="o-al"></output>
+        <input type="range" id="al" min="-45" max="45" step="1" value="0"></div>
+      <div class="row"><label for="e">Hauteur du centre de gravité e = CG</label><output id="o-e"></output>
+        <input type="range" id="e" min="0" max="1.5" step="0.05" value="0.5"></div>
+      <div class="checks">
+        <label><input type="checkbox" id="c-frames" checked> Repères R<sub>g</sub> et R<sub>0</sub>, angle θ</label>
+        <label><input type="checkbox" id="c-vec" checked> Vecteurs vitesse</label>
+        <label><input type="checkbox" id="c-acc" checked> Accélération <span class="vec">a</span>(G/R<sub>g</sub>)</label>
+        <label><input type="checkbox" id="c-trace" checked> Trajectoire de C</label>
+      </div>
+      <p class="legend" style="margin-top:8px">α &gt; 0 : habitacle incliné vers l'extérieur du virage (convention du sujet, α = (<span class="vec">z</span><sub>0</sub>, <span class="vec">z</span><sub>1</sub>) autour de <span class="vec">y</span><sub>0</sub>). Le vrai Clever s'incline vers l'intérieur (α &lt; 0).</p>
+      <p class="legend">Modèle : le conducteur maintient V = <span class="vec">V</span>(C/R<sub>g</sub>)·<span class="vec">y</span><sub>0</sub>. En glissement, l'effort de la route est saturé (f m g) et opposé à la vitesse de glissement : r̈ = (r + e sin α) θ̇² − f g.</p>
+    </div>
+  </aside>
+</main>
+
+<script>
+(() => {
+  const g0 = 9.81;
+  const DEMI_ROUTE = 4;                       // demi-largeur de la chaussée (m)
+  const prm = { v: 45, rc: 30, f: 0.8, al: 0, e: 0.5 };
+  const opt = { frames: true, vec: true, acc: true, trace: true };
+  const st = { mode: 'manuel', playing: true, speed: 1, t: 0, r: 30, rp: 0, th: -Math.PI/2, V: 45/3.6, out: false };
+  let trace = [], hist = [];
+
+  const $ = id => document.getElementById(id);
+  const cv = $('cv'), ctx = cv.getContext('2d');
+  const fc = $('face'), fctx = fc.getContext('2d');
+  const pl = $('plot'), pctx = pl.getContext('2d');
+  let col = {};
+  function readColors(){
+    const cs = getComputedStyle(document.documentElement);
+    ['bg','panel','ink','muted','line','ground','grid','road','roadedge','s0','s1','s2','s3','v','vg','a','ok','ko']
+      .forEach(k => col[k] = cs.getPropertyValue('--'+k).trim());
+  }
+  readColors();
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readColors);
+
+  // ---------- modèle ----------
+  const sa = () => Math.sin(prm.al*Math.PI/180);
+  const vlim = () => prm.rc*Math.sqrt(prm.f*g0/(prm.rc + prm.e*sa()));
+  const aReq = V => (prm.rc + prm.e*sa())*V*V/(prm.rc*prm.rc);   // pour rester sur le cercle Rc
+  function step(dt){
+    if (st.mode === 'rampe'){
+      st.V = Math.min(st.V + 1.5/3.6*dt, 100/3.6);
+      prm.v = st.V*3.6; $('v').value = Math.round(prm.v); $('o-v').textContent = Math.round(prm.v) + ' km/h';
+    } else st.V = prm.v/3.6;
+    if (st.out) return;
+    const thp = st.V/st.r;
+    const exces = (st.r + prm.e*sa())*thp*thp - prm.f*g0;   // a_n nécessaire − f g
+    let rpp = 0;
+    if (st.rp > 0 || exces > 0) rpp = exces;                 // glissement : adhérence saturée
+    st.rp = Math.max(0, st.rp + rpp*dt);
+    st.r += st.rp*dt;
+    st.th += thp*dt;
+    st.t += dt;
+    if (st.r > prm.rc + DEMI_ROUTE) st.out = true;
+    if (opt.trace){ trace.push([st.r*Math.cos(st.th), st.r*Math.sin(st.th), st.rp > 1e-4]); if (trace.length > 3000) trace.shift(); }
+  }
+  function resetCircle(){ st.r = prm.rc; st.rp = 0; st.out = false; trace = []; hist = []; st.t = 0;
+    if (st.mode === 'rampe'){ st.V = 0.75*vlim(); } }
+
+  // ---------- dessin : outils ----------
+  let dpr = 1;
+  function fit(c){ const r = c.getBoundingClientRect(); c.width = Math.round(r.width*dpr); c.height = Math.round(r.height*dpr); return [r.width, r.height]; }
+  let W=0,H=0,FW=0,FH=0,PW=0,PH=0;
+  function resize(){ dpr = window.devicePixelRatio || 1; [W,H] = fit(cv); [FW,FH] = fit(fc); [PW,PH] = fit(pl); }
+  window.addEventListener('resize', resize);
+
+  function arrowPx(c, a, b, color, width, dashed){
+    const dx=b[0]-a[0], dy=b[1]-a[1], len=Math.hypot(dx,dy);
+    if (len < 2) return;
+    const ux=dx/len, uy=dy/len, h=Math.min(11, len*0.45), w=h*0.45;
+    c.save(); c.strokeStyle=color; c.fillStyle=color; c.lineWidth=width; c.lineCap='round';
+    if (dashed) c.setLineDash([5,4]);
+    c.beginPath(); c.moveTo(a[0],a[1]); c.lineTo(b[0]-ux*h*0.8, b[1]-uy*h*0.8); c.stroke(); c.setLineDash([]);
+    c.beginPath(); c.moveTo(b[0],b[1]); c.lineTo(b[0]-ux*h-uy*w, b[1]-uy*h+ux*w); c.lineTo(b[0]-ux*h+uy*w, b[1]-uy*h-ux*w); c.closePath(); c.fill();
+    c.restore();
+  }
+  function vlabel(c, x, y, letter, rest, color, size){
+    size = size || 14;
+    c.save(); c.fillStyle=color;
+    const fi = `italic ${size}px "Times New Roman", Times, serif`, fn = `${size}px "Times New Roman", Times, serif`;
+    c.font = fi; const wl = c.measureText(letter).width; c.font = fn; const wr = c.measureText(rest).width;
+    x -= (wl+wr)/2;
+    c.lineWidth = 4; c.strokeStyle = col.ground; c.lineJoin='round';
+    c.font = fi; c.strokeText(letter, x, y); c.font = fn; c.strokeText(rest, x+wl, y);
+    c.font = fi; c.fillText(letter, x, y); c.font = fn; c.fillText(rest, x+wl, y);
+    c.strokeStyle=color; c.lineWidth=1.1; const yy = y - size*0.82;
+    c.beginPath(); c.moveTo(x, yy); c.lineTo(x+wl+1, yy); c.stroke();
+    c.beginPath(); c.moveTo(x+wl+2, yy); c.lineTo(x+wl-2, yy-2.5); c.lineTo(x+wl-2, yy+2.5); c.closePath(); c.fill();
+    c.restore();
+  }
+  function text(c, s, x, y, color, size, align, bold){
+    c.save(); c.font = `${bold?'600 ':''}${size||13}px "Helvetica Neue", Arial, sans-serif`;
+    c.textAlign = align||'left'; c.lineWidth=4; c.strokeStyle=col.ground; c.lineJoin='round';
+    c.strokeText(s,x,y); c.fillStyle=color; c.fillText(s,x,y); c.restore();
+  }
+  function badge(c, x, y, s, color){
+    c.save(); c.font = '600 13px "Helvetica Neue", Arial, sans-serif';
+    const w = c.measureText(s).width + 18;
+    c.fillStyle = col.panel; c.strokeStyle = color; c.lineWidth = 1.5;
+    c.beginPath(); c.roundRect(x-w/2, y-13, w, 24, 6); c.fill(); c.stroke();
+    c.fillStyle = color; c.textAlign='center'; c.fillText(s, x, y+4); c.restore();
+  }
+
+  // ---------- vue de dessus ----------
+  const EXAG = 4;          // agrandissement du véhicule
+  const VEH = { d: 0.6, Rr: 0.32, lw: 0.2, hab: 0.55 };   // dimensions réelles approchées (m)
+  function drawTop(){
+    const c = ctx; c.setTransform(dpr,0,0,dpr,0,0);
+    c.fillStyle = col.ground; c.fillRect(0,0,W,H);
+    const R = prm.rc, ext = R + DEMI_ROUTE + 2.5;
+    const k = Math.min(W,H)/2/ext, cx = W/2, cy = H/2;
+    const S = p => [cx + p[0]*k, cy - p[1]*k];
+    // route
+    c.save(); c.fillStyle = col.road;
+    c.beginPath(); c.arc(cx, cy, (R+DEMI_ROUTE)*k, 0, 2*Math.PI); c.arc(cx, cy, Math.max(0,(R-DEMI_ROUTE))*k, 0, 2*Math.PI, true); c.fill('evenodd');
+    c.strokeStyle = col.roadedge; c.lineWidth = 1.5;
+    c.beginPath(); c.arc(cx, cy, (R+DEMI_ROUTE)*k, 0, 2*Math.PI); c.stroke();
+    c.beginPath(); c.arc(cx, cy, (R-DEMI_ROUTE)*k, 0, 2*Math.PI); c.stroke();
+    c.strokeStyle = col.muted; c.globalAlpha = .7; c.setLineDash([10,4,2,4]); c.lineWidth = 1;
+    c.beginPath(); c.arc(cx, cy, R*k, 0, 2*Math.PI); c.stroke(); c.restore();
+    { const p = S([R*Math.cos(-2.5), R*Math.sin(-2.5)]); text(c, 'cercle de rayon Rc', p[0]-8, p[1]+16, col.muted, 12, 'right'); }
+
+    // trace de C
+    if (opt.trace && trace.length > 1){
+      c.save(); c.lineWidth = 2.2; c.lineCap = 'round';
+      for (let i=1;i<trace.length;i++){
+        const a = S(trace[i-1]), b = S(trace[i]);
+        c.strokeStyle = trace[i][2] ? col.ko : col.ok; c.globalAlpha = .8;
+        c.beginPath(); c.moveTo(a[0],a[1]); c.lineTo(b[0],b[1]); c.stroke();
+      }
+      c.restore();
+    }
+
+    const th = st.th, x0 = [Math.cos(th), Math.sin(th)], y0 = [-Math.sin(th), Math.cos(th)];
+    const C = [st.r*x0[0], st.r*x0[1]];
+    const P = (u, v) => [C[0] + EXAG*(u*x0[0] + v*y0[0]), C[1] + EXAG*(u*x0[1] + v*y0[1])];   // repère véhicule agrandi
+
+    // repères
+    if (opt.frames){
+      const Lg = R*0.45;
+      arrowPx(c, S([0,0]), S([Lg,0]), col.muted, 1.3); arrowPx(c, S([0,0]), S([0,Lg]), col.muted, 1.3);
+      vlabel(c, S([Lg,0])[0]+4, S([Lg,0])[1]+18, 'x', 'g', col.muted, 13);
+      vlabel(c, S([0,Lg])[0]-14, S([0,Lg])[1]+4, 'y', 'g', col.muted, 13);
+      c.save(); c.strokeStyle = col.ink; c.globalAlpha = .55; c.lineWidth = 1; c.setLineDash([4,4]);
+      c.beginPath(); c.moveTo(...S([0,0])); c.lineTo(...S(C)); c.stroke(); c.restore();
+      arrowPx(c, S([0,0]), S([Lg*0.8*y0[0], Lg*0.8*y0[1]]), col.ink, 1.3);
+      { const q = S([Lg*0.8*y0[0]*1.12, Lg*0.8*y0[1]*1.12]); vlabel(c, q[0], q[1]+5, 'y', '0', col.ink, 13); }
+      { const q = S([(st.r+ EXAG*VEH.d + 2.2)*x0[0], (st.r+ EXAG*VEH.d + 2.2)*x0[1]]); arrowPx(c, S([(st.r+EXAG*VEH.d+0.6)*x0[0], (st.r+EXAG*VEH.d+0.6)*x0[1]]), q, col.ink, 1.3); vlabel(c, q[0]+8, q[1]+14, 'x', '0', col.ink, 13); }
+      // angle theta
+      const ra = R*0.22, thw = Math.atan2(Math.sin(th), Math.cos(th));   // theta ramené dans ]-pi, pi]
+      c.save(); c.strokeStyle = col.ink; c.lineWidth = 1;
+      c.beginPath(); c.arc(cx, cy, ra*k, 0, -thw, thw > 0); c.stroke(); c.restore();
+      { const q = S([ra*1.35*Math.cos(thw/2), ra*1.35*Math.sin(thw/2)]); text(c, 'θ', q[0]-4, q[1]+5, col.ink, 15); }
+      { const q = S([0,0]); c.fillStyle = col.ink; c.beginPath(); c.arc(q[0],q[1],3,0,7); c.fill(); text(c, 'O', q[0]-16, q[1]+16, col.ink, 14, 'left', true); }
+      text(c, 'R', S([st.r*0.55*x0[0], st.r*0.55*x0[1]])[0]+6, S([st.r*0.55*x0[0], st.r*0.55*x0[1]])[1]-6, col.ink, 13);
+    }
+
+    // véhicule : essieu (0), roues (2, 3), habitacle (1)
+    c.save(); c.lineCap = 'round';
+    const line = (p, q, color, w) => { c.strokeStyle = color; c.lineWidth = w; c.beginPath(); c.moveTo(...S(p)); c.lineTo(...S(q)); c.stroke(); };
+    // habitacle vu de dessus (contour arrondi vers l'avant + y0)
+    c.fillStyle = col.s1; c.globalAlpha = .18;
+    const hb = [P(-0.38,-0.35), P(0.38,-0.35), P(0.38,1.1), P(0,1.45), P(-0.38,1.1)];
+    c.beginPath(); c.moveTo(...S(hb[0])); hb.slice(1).forEach(p => c.lineTo(...S(p))); c.closePath(); c.fill();
+    c.globalAlpha = 1; c.strokeStyle = col.s1; c.lineWidth = 1.2; c.stroke();
+    line(P(-VEH.d,0), P(VEH.d,0), col.s0, 3);
+    [[VEH.d, col.s2],[-VEH.d, col.s3]].forEach(([u,color]) => {
+      c.fillStyle = color; c.globalAlpha = .9;
+      const q = [P(u-VEH.lw/2,-VEH.Rr), P(u+VEH.lw/2,-VEH.Rr), P(u+VEH.lw/2,VEH.Rr), P(u-VEH.lw/2,VEH.Rr)];
+      c.beginPath(); c.moveTo(...S(q[0])); q.slice(1).forEach(p => c.lineTo(...S(p))); c.closePath(); c.fill();
+    });
+    c.globalAlpha = 1;
+    // pivot 1/0 d'axe y0 en C
+    line(P(0,-0.25), P(0,0.25), col.s1, 2.5);
+    c.restore();
+    // G (projeté)
+    const eG = prm.e*sa();
+    const G = [C[0] + eG*x0[0]*EXAG, C[1] + eG*x0[1]*EXAG];
+    { const q = S(G); c.fillStyle = col.s1; c.beginPath(); c.arc(q[0],q[1],4,0,7); c.fill(); }
+    { const q = S(C); c.fillStyle = col.ink; c.beginPath(); c.arc(q[0],q[1],2.5,0,7); c.fill(); text(c, 'C', q[0]-6-14*y0[0], q[1]+14*y0[1]+4, col.ink, 13, 'left', true); }
+    const A = P(VEH.d, 0), B = P(-VEH.d, 0);
+    text(c, 'A', S(A)[0]+8, S(A)[1]-6, col.s2, 12, 'left', true);
+    text(c, 'B', S(B)[0]+8, S(B)[1]-6, col.s3, 12, 'left', true);
+
+    // vecteurs
+    const kv = 0.28*k;     // px par m/s
+    const glisse = st.rp > 1e-4;
+    if (opt.vec){
+      const V = [st.V*y0[0] + st.rp*x0[0], st.V*y0[1] + st.rp*x0[1]];
+      const a = S(C), b = [a[0] + V[0]*kv, a[1] - V[1]*kv];
+      arrowPx(c, a, b, col.v, 2.6);
+      const u = Math.hypot(V[0],V[1]);
+      vlabel(c, b[0] + V[0]/u*26, b[1] - V[1]/u*26 + 5, 'V', '(C/Rg)', col.v, 14);
+      if (glisse){
+        [A,B].forEach((p, i) => { const s = S(p), e = [s[0] + st.rp*x0[0]*kv*3, s[1] - st.rp*x0[1]*kv*3]; arrowPx(c, s, e, col.vg, 2.6);
+          if (i===0) vlabel(c, e[0] + x0[0]*30, e[1] - x0[1]*30 + 5, 'V', '(A∈2/Rg)', col.vg, 13); });
+      }
+    }
+    if (opt.acc){
+      // a(G/Rg).x0 = r'' - (r + e sin a) th'^2 : vaut -f g en glissement (adhérence saturée)
+      const an = glisse ? prm.f*g0 : (st.r + eG)*Math.pow(st.V/st.r, 2);
+      const ka = 0.55*k;
+      const s = S(G), e = [s[0] - an*x0[0]*ka, s[1] + an*x0[1]*ka];
+      arrowPx(c, s, e, col.a, 2.2);
+      vlabel(c, e[0] - x0[0]*22, e[1] + x0[1]*22 + 5, 'a', '(G/Rg)', col.a, 13);
+    }
+    if (opt.vec && glisse) text(c, 'vitesses de glissement ×3', 12, H-34, col.vg, 12);
+    text(c, `t = ${st.t.toFixed(1).replace('.',',')} s`, 12, 22, col.muted, 12.5);
+    if (st.out) badge(c, W/2, H/2, '⚠ Sortie de route : remettre sur le cercle', col.ko);
+    else if (glisse) badge(c, W/2, 26, 'Glissement : V(A∈2/Rg) ≠ 0', col.ko);
+  }
+
+  // ---------- vue de l'arrière (plan x0, z0) ----------
+  function drawFace(){
+    const c = fctx; c.setTransform(dpr,0,0,dpr,0,0);
+    c.fillStyle = col.ground; c.fillRect(0,0,FW,FH);
+    // x0 vers la gauche (vue suivant +y0, comme la figure du sujet)
+    const L = 3.2;   // m représentés en largeur
+    const k = FW/L, Cx = FW*0.5, Cy = FH*0.62;
+    const S = p => [Cx - p[0]*k, Cy - p[1]*k];         // p = (x0, z0) en m
+    const Rr = VEH.Rr*1.4, d = VEH.d*1.4, e = prm.e, al = prm.al*Math.PI/180;
+    // route
+    c.save(); c.strokeStyle = col.ink; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(0, S([0,-Rr])[1]); c.lineTo(FW, S([0,-Rr])[1]); c.stroke();
+    c.lineWidth = 1; c.globalAlpha=.5;
+    for (let x = 0; x < FW+20; x += 10){ c.beginPath(); c.moveTo(x, S([0,-Rr])[1]); c.lineTo(x-8, S([0,-Rr])[1]+8); c.stroke(); }
+    c.restore();
+    // essieu, roues
+    const line = (p, q, color, w, dash) => { c.save(); c.strokeStyle = color; c.lineWidth = w; c.lineCap='round'; if (dash) c.setLineDash(dash); c.beginPath(); c.moveTo(...S(p)); c.lineTo(...S(q)); c.stroke(); c.restore(); };
+    line([d+0.2,0], [-d-0.2,0], col.s0, 3);
+    line([d,-Rr], [d,Rr], col.s2, 7);
+    line([-d,-Rr], [-d,Rr], col.s3, 7);
+    // z0 et habitacle
+    line([0,0], [0,e+0.9], col.muted, 1, [4,4]);
+    const G = [e*Math.sin(al), e*Math.cos(al)];
+    line([0,0], [ (e+0.35)*Math.sin(al), (e+0.35)*Math.cos(al)], col.s1, 3);
+    { const q = S([0,0]); c.fillStyle = col.panel; c.strokeStyle = col.s0; c.lineWidth = 2; c.beginPath(); c.arc(q[0],q[1],7,0,7); c.fill(); c.stroke(); }
+    { const q = S(G); c.fillStyle = col.s1; c.beginPath(); c.arc(q[0],q[1],5,0,7); c.fill(); text(c, 'G', q[0]+8, q[1]-4, col.s1, 13, 'left', true); }
+    text(c, 'C', S([0,0])[0]+8, S([0,0])[1]+18, col.ink, 13, 'left', true);
+    text(c, 'A', S([d,-Rr])[0]-16, S([d,-Rr])[1]-6, col.s2, 12, 'left', true);
+    text(c, 'B', S([-d,-Rr])[0]+6, S([-d,-Rr])[1]-6, col.s3, 12, 'left', true);
+    // angle alpha
+    if (Math.abs(al) > 0.01){
+      const ra = 0.55*k, q = S([0,0]);
+      c.save(); c.strokeStyle = col.ink; c.lineWidth = 1; c.beginPath();
+      c.arc(q[0], q[1], ra, -Math.PI/2, -Math.PI/2 - al, al > 0); c.stroke(); c.restore();
+      text(c, 'α', q[0] - ra*Math.sin(al/2)*1.25 - 4, q[1] - ra*Math.cos(al/2)*1.25 + 4, col.ink, 14);
+    }
+    // axes
+    arrowPx(c, S([d+0.25,0]), S([d+0.6,0]), col.ink, 1.3); vlabel(c, S([d+0.6,0])[0]+2, S([d+0.6,0])[1]-8, 'x', '0', col.ink, 13);
+    vlabel(c, S([0,e+0.9])[0]+14, S([0,e+0.9])[1]+6, 'z', '0', col.muted, 13);
+    text(c, 'vers O →', FW-70, S([0,-Rr])[1]-8, col.muted, 12);
+    // accélération de G, comparée à f g
+    const an = (prm.rc + e*Math.sin(al))*st.V*st.V/(prm.rc*prm.rc);
+    const ka = 0.032*k, s = S(G);
+    if (opt.acc){
+      arrowPx(c, s, [s[0] + an*ka, s[1]], col.a, 2.4);
+      text(c, `${an.toFixed(2).replace('.',',')} m/s² (si C reste sur le cercle)`, 8, 18, col.a, 12);
+    }
+    // jauge
+    const gy = FH - 14, gx0 = 10, gw = FW - 20, amax = Math.max(12, prm.f*g0*1.4);
+    c.save(); c.fillStyle = col.grid; c.fillRect(gx0, gy-8, gw, 10);
+    const ok = an < prm.f*g0;
+    c.fillStyle = ok ? col.ok : col.ko; c.fillRect(gx0, gy-8, Math.min(gw, gw*an/amax), 10);
+    const xf = gx0 + gw*prm.f*g0/amax; c.strokeStyle = col.ink; c.lineWidth = 2; c.beginPath(); c.moveTo(xf, gy-13); c.lineTo(xf, gy+5); c.stroke(); c.restore();
+    text(c, 'f g', xf-8, gy-16, col.ink, 12, 'left', true);
+  }
+
+  // ---------- courbes ----------
+  const TWIN = 20;   // fenêtre de temps (s)
+  function drawPlot(){
+    const c = pctx; c.setTransform(dpr,0,0,dpr,0,0);
+    c.fillStyle = col.ground; c.fillRect(0,0,PW,PH);
+    const ml = 34, mr = 10, h1 = (PH-30)*0.55, h2 = (PH-30)*0.45;
+    const t1 = Math.max(TWIN, st.t), t0 = t1 - TWIN;
+    const X = t => ml + (PW-ml-mr)*(t-t0)/TWIN;
+    const amax = Math.max(12, prm.f*g0*1.5), gmax = 6;
+    const Ya = a => 12 + h1*(1 - Math.min(a,amax)/amax);
+    const Yg = g => 12 + h1 + 18 + h2*(1 - Math.min(g,gmax)/gmax);
+    // zone de glissement
+    c.save(); c.fillStyle = col.ko; c.globalAlpha = .1; c.fillRect(ml, 12, PW-ml-mr, Ya(prm.f*g0)-12); c.restore();
+    c.save(); c.strokeStyle = col.muted; c.lineWidth = 1;
+    c.beginPath(); c.moveTo(ml, 12); c.lineTo(ml, 12+h1); c.lineTo(PW-mr, 12+h1); c.stroke();
+    c.beginPath(); c.moveTo(ml, Yg(gmax)); c.lineTo(ml, Yg(0)); c.lineTo(PW-mr, Yg(0)); c.stroke();
+    c.setLineDash([5,4]); c.strokeStyle = col.ink; c.beginPath(); c.moveTo(ml, Ya(prm.f*g0)); c.lineTo(PW-mr, Ya(prm.f*g0)); c.stroke(); c.restore();
+    text(c, 'f g', 4, Ya(prm.f*g0)+4, col.ink, 11, 'left', true);
+    text(c, 'accélération nécessaire (m/s²)', ml+6, 24, col.a, 11.5);
+    text(c, 'glissement', PW-mr-70, Math.max(24, Ya(prm.f*g0)-6), col.ko, 11.5);
+    text(c, 'vitesse de glissement (m/s)', ml+6, Yg(gmax)+11, col.vg, 11.5);
+    text(c, 't', PW-mr-8, Yg(0)-4, col.muted, 12);
+    const curve = (key, Y, color) => {
+      c.save(); c.strokeStyle = color; c.lineWidth = 2; c.beginPath(); let first = true;
+      hist.forEach(h => { if (h.t < t0) return; const x = X(h.t), y = Y(h[key]); if (first){ c.moveTo(x,y); first=false; } else c.lineTo(x,y); });
+      c.stroke(); c.restore();
+    };
+    curve('a', Ya, col.a); curve('g', Yg, col.vg);
+  }
+
+  // ---------- textes et contrôles ----------
+  const fr = (v, n) => v.toFixed(n).replace('.', ',');
+  function updateInfo(){
+    const vl = vlim(), a = aReq(st.V), glisse = st.rp > 1e-4;
+    $('n-v').textContent = `${fr(st.V*3.6,0)} km/h (${fr(st.V,1)} m/s)`;
+    $('n-vlim').textContent = `${fr(vl*3.6,1)} km/h (${fr(vl,2)} m/s)`;
+    $('n-a').textContent = `${fr(a,2)} m/s²`;
+    $('n-fg').textContent = `${fr(prm.f*g0,2)} m/s²`;
+    $('n-g').textContent = `${fr(st.rp,2)} m/s`;
+    $('n-dr').textContent = `${fr(st.r - prm.rc,2)} m`;
+    const s = $('status');
+    if (st.out){ s.className = 'status ko'; s.textContent = 'Sortie de route'; }
+    else if (glisse){ s.className = 'status ko'; s.textContent = 'Glissement : V(A∈2/Rg) ≠ 0'; }
+    else if (st.r > prm.rc + 0.01){ s.className = 'status ok'; s.textContent = 'Adhérence retrouvée, mais sur un rayon plus grand'; }
+    else { s.className = 'status ok'; s.textContent = 'Roulement sans glissement en A et B'; }
+  }
+  function bindRange(id, f, onChange){
+    const el = $(id), out = $('o-'+id);
+    const upd = () => { prm[id] = parseFloat(el.value); out.textContent = f(prm[id]); if (onChange) onChange(); };
+    el.addEventListener('input', upd); upd();
+  }
+  bindRange('v', v => `${v} km/h`);
+  bindRange('rc', v => `${v} m`, resetCircle);
+  bindRange('f', v => fr(v,2));
+  bindRange('al', v => `${v}°`);
+  bindRange('e', v => `${fr(v,2)} m`);
+  ['frames','vec','acc','trace'].forEach(k => $('c-'+k).addEventListener('change', e => { opt[k] = e.target.checked; if (k==='trace') trace = []; }));
+  $('speed').addEventListener('change', e => st.speed = parseFloat(e.target.value));
+  function setPlaying(p){ st.playing = p; $('play').textContent = p ? '⏸ Pause' : '▶ Lecture'; }
+  $('play').addEventListener('click', () => setPlaying(!st.playing));
+  $('reset').addEventListener('click', resetCircle);
+  window.addEventListener('keydown', e => { if (e.code==='Space' && e.target.tagName!=='INPUT'){ e.preventDefault(); setPlaying(!st.playing);} });
+  document.querySelectorAll('#modes button').forEach(b => b.addEventListener('click', () => {
+    st.mode = b.dataset.mode;
+    document.querySelectorAll('#modes button').forEach(x => x.classList.toggle('on', x === b));
+    $('row-v').classList.toggle('off', st.mode === 'rampe');
+    $('v').disabled = st.mode === 'rampe';
+    resetCircle();
+    if (st.mode === 'manuel'){ prm.v = Math.round(st.V*3.6); $('v').value = prm.v; $('o-v').textContent = prm.v + ' km/h'; }
+  }));
+
+  let last = performance.now(), acc = 0;
+  function loop(now){
+    const dt = Math.min(0.05, (now-last)/1000) * st.speed; last = now;
+    if (st.playing){
+      const n = 10; for (let i=0;i<n;i++) step(dt/n);
+      acc += dt;
+      if (acc > 0.05){ acc = 0; hist.push({ t: st.t, a: aReq(st.V), g: st.rp }); if (hist.length > 2000) hist.shift(); }
+    }
+    drawTop(); drawFace(); drawPlot(); updateInfo();
+    requestAnimationFrame(loop);
+  }
+  resize(); resetCircle(); requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
