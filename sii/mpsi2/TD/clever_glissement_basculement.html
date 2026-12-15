@@ -9,14 +9,14 @@
   --bg:#f6f5f1; --panel:#ffffff; --ink:#1d1f24; --muted:#6b6f78; --line:#d9d7cf;
   --ground:#eeece5; --grid:#e2e0d8; --road:#d8d5cc; --roadedge:#b9b5aa;
   --s0:#1f5fc9; --s1:#d22c2c; --s2:#9c1f1f; --s3:#1a8a4a;
-  --v:#1f6fd1; --vg:#e07a10; --a:#7a3fc4; --n:#0f7f86; --p:#5b5f68; --ok:#1a9c5b; --ko:#d6304a; --warn:#c77700; --btn:#efede6; --accent:#1d1f24;
+  --v:#1f6fd1; --vg:#e07a10; --a:#7a3fc4; --n:#0f7f86; --p:#5b5f68; --r:#b0306f; --cone:#1a9c5b; --ok:#1a9c5b; --ko:#d6304a; --warn:#c77700; --btn:#efede6; --accent:#1d1f24;
 }
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
     --bg:#15171b; --panel:#1e2127; --ink:#e9e7e1; --muted:#9aa0aa; --line:#33373f;
     --ground:#1a1d22; --grid:#262a31; --road:#2a2e35; --roadedge:#454a53;
     --s0:#5aa2ff; --s1:#ff6b6b; --s2:#e0605a; --s3:#3fd18a;
-    --v:#5aa2ff; --vg:#ff9c3a; --a:#b58cff; --n:#3fc7cf; --p:#aab0ba; --ok:#3fd18a; --ko:#ff5c74; --warn:#ffb23a; --btn:#2a2e35; --accent:#e9e7e1;
+    --v:#5aa2ff; --vg:#ff9c3a; --a:#b58cff; --n:#3fc7cf; --p:#aab0ba; --r:#ff7ab8; --cone:#3fd18a; --ok:#3fd18a; --ko:#ff5c74; --warn:#ffb23a; --btn:#2a2e35; --accent:#e9e7e1;
   }
 }
 *{box-sizing:border-box}
@@ -73,7 +73,7 @@ aside{display:flex;flex-direction:column;gap:12px;min-width:0}
 .presets button{flex:1 1 100px;border:1px solid var(--line);background:var(--btn);color:var(--ink);border-radius:6px;padding:5px 8px;cursor:pointer;font:inherit;font-size:.8rem;line-height:1.25}
 .checks{display:flex;flex-direction:column;gap:4px;font-size:.88rem;margin-top:6px}
 .legend{font-size:.84rem;color:var(--muted)}
-.c-v{color:var(--v)} .c-vg{color:var(--vg)} .c-a{color:var(--a)} .c-n{color:var(--n)}
+.c-r{color:var(--r)} .c-v{color:var(--v)} .c-vg{color:var(--vg)} .c-a{color:var(--a)} .c-n{color:var(--n)}
 </style>
 </head>
 <body>
@@ -133,6 +133,8 @@ aside{display:flex;flex-direction:column;gap:12px;min-width:0}
         <span class="sep"></span>
         <span class="c-n">N<sub>A</sub> / m g (roue extérieure)</span><span id="n-na" class="c-n"></span>
         <span class="c-n">N<sub>B</sub> / m g (roue intérieure)</span><span id="n-nb" class="c-n"></span>
+        <span class="c-r">Inclinaison de <span class="vec">R</span><sub>A</sub>, <span class="vec">R</span><sub>B</sub> sur la normale</span><span id="n-inc" class="c-r"></span>
+        <span>Demi-angle du cône φ<sub>a</sub> = arctan f</span><span id="n-cone"></span>
         <span>Angle de basculement φ autour de A</span><span id="n-phi"></span>
         <span class="c-vg">Vitesse de glissement <span class="vec">V</span>(A∈2/R<sub>g</sub>)·<span class="vec">x</span><sub>0</sub></span><span id="n-g" class="c-vg"></span>
         <span>Écart à la trajectoire r<sub>C</sub> − R<sub>C</sub></span><span id="n-dr"></span>
@@ -165,10 +167,12 @@ aside{display:flex;flex-direction:column;gap:12px;min-width:0}
         <label><input type="checkbox" id="c-vec" checked> Vecteurs vitesse</label>
         <label><input type="checkbox" id="c-acc" checked> Accélération <span class="vec">a</span>(G/R<sub>g</sub>)</label>
         <label><input type="checkbox" id="c-forces" checked> Actions mécaniques (vue arrière)</label>
+        <label><input type="checkbox" id="c-cones" checked> Cônes d'adhérence en A et B (vue arrière)</label>
         <label><input type="checkbox" id="c-trace" checked> Trajectoire de C</label>
       </div>
       <p class="legend" style="margin-top:8px">α &gt; 0 : habitacle incliné vers l'extérieur du virage (convention du sujet). Le vrai Clever s'incline vers l'intérieur (α &lt; 0).</p>
       <p class="legend">Vue arrière : la droite d'action de m<span class="vec">g</span> − m<span class="vec">a</span>(G/R<sub>g</sub>) coupe le sol en I. Tant que I reste entre A et B, la roue intérieure reste au sol ; si I passe au-delà de A, le véhicule bascule autour de A.</p>
+      <p class="legend">Cônes d'adhérence : sommet au point de contact, axe suivant la normale <span class="vec">z</span><sub>0</sub>, demi-angle φ<sub>a</sub> = arctan f. Tant que la résultante <span class="vec">R</span> = N <span class="vec">z</span><sub>0</sub> + T <span class="vec">x</span><sub>0</sub> du sol sur la roue reste à l'intérieur du cône, il y a adhérence ; en glissement, elle est sur le bord du cône (|T| = f N). La répartition de T entre A et B étant hyperstatique, on suppose T<sub>A</sub>/N<sub>A</sub> = T<sub>B</sub>/N<sub>B</sub> : les deux résultantes ont la même inclinaison, de tangente a(G)/g.</p>
       <p class="legend">Modèle : le conducteur maintient V = <span class="vec">V</span>(C/R<sub>g</sub>)·<span class="vec">y</span><sub>0</sub>. En glissement, l'effort tangentiel est saturé (f m g). Au basculement, le véhicule (supposé rigide, rayon de giration 0,3 m autour de G) pivote autour de l'arête de contact en A ; N<sub>A</sub>, N<sub>B</sub> sont calculés en régime permanent.</p>
     </div>
   </aside>
@@ -181,7 +185,7 @@ aside{display:flex;flex-direction:column;gap:12px;min-width:0}
   const K2 = 0.09;                            // carré du rayon de giration autour de G (m²)
   const PHI_RENV = 75*Math.PI/180;            // véhicule couché : renversement
   const prm = { v: 30, rc: 20, f: 0.8, al: 0, e: 0.5, l: 0.9, r: 0.3 };
-  const opt = { frames: true, vec: true, acc: true, forces: true, trace: true };
+  const opt = { frames: true, vec: true, acc: true, forces: true, trace: true, cones: true };
   const st = { mode: 'manuel', playing: true, speed: 1, t: 0, r: 20, rp: 0, th: -Math.PI/2, V: 30/3.6,
                out: false, phi: 0, phip: 0, renv: false, aEff: 0 };
   let trace = [], hist = [];
@@ -193,7 +197,7 @@ aside{display:flex;flex-direction:column;gap:12px;min-width:0}
   let col = {};
   function readColors(){
     const cs = getComputedStyle(document.documentElement);
-    ['bg','panel','ink','muted','line','ground','grid','road','roadedge','s0','s1','s2','s3','v','vg','a','n','p','ok','ko','warn']
+    ['bg','panel','ink','muted','line','ground','grid','road','roadedge','s0','s1','s2','s3','v','vg','a','n','p','r','cone','ok','ko','warn']
       .forEach(k => col[k] = cs.getPropertyValue('--'+k).trim());
   }
   readColors();
@@ -420,6 +424,31 @@ aside{display:flex;flex-direction:column;gap:12px;min-width:0}
     c.lineWidth = 1; c.globalAlpha=.5;
     for (let x = 0; x < FW+20; x += 10){ c.beginPath(); c.moveTo(x, yG); c.lineTo(x-8, yG+8); c.stroke(); }
     c.restore();
+    // cônes d'adhérence en A et B : sommet au contact, axe = normale z0 (le sol ne tourne pas), demi-angle arctan f
+    const glisseF = st.rp > 1e-4, bascF = st.phi > 1e-3 || st.renv;
+    const coneL = 0.62*k;                                        // longueur des génératrices (px)
+    if (opt.cones){
+      const phA = Math.atan(prm.f);
+      const cone = (p, actif) => {
+        const tip = S(p), dx = coneL*Math.sin(phA), dy = coneL*Math.cos(phA);
+        const colr = glisseF ? col.ko : col.cone;
+        c.save(); c.globalAlpha = actif ? 0.13 : 0.05; c.fillStyle = colr;
+        c.beginPath(); c.moveTo(tip[0], tip[1]); c.lineTo(tip[0]-dx, tip[1]-dy);
+        c.arc(tip[0], tip[1], coneL, -Math.PI/2 - phA, -Math.PI/2 + phA); c.closePath(); c.fill();
+        c.globalAlpha = actif ? 0.85 : 0.3; c.strokeStyle = colr; c.lineWidth = 1.3; c.setLineDash([6,4]);
+        c.beginPath(); c.moveTo(tip[0]-dx, tip[1]-dy); c.lineTo(tip[0], tip[1]); c.lineTo(tip[0]+dx, tip[1]-dy); c.stroke();
+        c.setLineDash([2,3]); c.lineWidth = 1; c.globalAlpha = actif ? 0.6 : 0.25;
+        c.beginPath(); c.moveTo(tip[0], tip[1]); c.lineTo(tip[0], tip[1]-coneL*1.05); c.stroke();
+        c.restore();
+        return [tip, dx, dy];
+      };
+      const [tA, dxA, dyA] = cone([l2, -r], true);
+      cone([-l2, -r], !bascF);
+      // demi-angle repéré sur le cône en A (côté intérieur du virage)
+      c.save(); c.strokeStyle = glisseF ? col.ko : col.cone; c.lineWidth = 1; c.globalAlpha = .8;
+      c.beginPath(); c.arc(tA[0], tA[1], coneL*0.42, -Math.PI/2 - phA, -Math.PI/2); c.stroke(); c.restore();
+      text(c, 'φa', tA[0] - coneL*0.5*Math.sin(phA/2) - 4, tA[1] - coneL*0.5*Math.cos(phA/2) + 2, glisseF ? col.ko : col.cone, 12, 'right', true);
+    }
     text(c, '← vers O', 6, yG+20, col.muted, 12);
     text(c, 'extérieur du virage →', FW-6, yG+20, col.muted, 12, 'right');
     const line = (p, q, color, w, dash) => { c.save(); c.strokeStyle = color; c.lineWidth = w; c.lineCap='round'; if (dash) c.setLineDash(dash); c.beginPath(); c.moveTo(...TS(p)); c.lineTo(...TS(q)); c.stroke(); c.restore(); };
@@ -492,6 +521,19 @@ aside{display:flex;flex-direction:column;gap:12px;min-width:0}
       if (na > 0.01) vlabel(c, qA[0] + 16, qA[1] - na*kn + 4, 'N', 'A', col.n, 13);
       if (nb > 0.01 && st.phi < 1e-3) vlabel(c, qB[0] - 16, qB[1] - nb*kn + 4, 'N', 'B', col.n, 13);
     }
+    // résultantes R = N z0 + T x0 du sol sur les roues (T vers le centre O du virage, T/N = a(G)/g)
+    if (opt.cones && !st.renv){
+      const [na, nb] = normales(), tg = st.aEff/g0, kn = 0.4*k;
+      const qA = TS(A), qB = TS([-l2,-r]);
+      const res = (q, n, lab) => {
+        if (n < 0.01) return;
+        const e = [q[0] - n*tg*kn, q[1] - n*kn];
+        arrowPx(c, q, e, col.r, 2.8);
+        vlabel(c, e[0] - 16, e[1] - 4, 'R', lab, col.r, 13);
+      };
+      res(qA, na, 'A');
+      if (st.phi < 1e-3) res(qB, nb, 'B');
+    }
     if (opt.acc) text(c, `a(G/Rg) = ${fr(st.aEff,2)} m/s²`, 8, 18, col.a, 12);
 
     // jauge : accélération / seuils
@@ -561,7 +603,9 @@ aside{display:flex;flex-direction:column;gap:12px;min-width:0}
     $('n-ab').textContent = `${fr(aBasc(),2)} m/s²`;
     $('n-na').textContent = fr(na,2);
     $('n-nb').textContent = fr(nb,2);
-    $('n-phi').textContent = `${fr(st.phi*180/Math.PI,1)}°`;
+    $('n-inc').textContent = st.renv ? '—' : `${fr(Math.atan(st.aEff/g0)*180/Math.PI,1)}°`;
+    $('n-cone').textContent = `${fr(Math.atan(prm.f)*180/Math.PI,1)}°`;
+    $('n-phi').textContent =`${fr(st.phi*180/Math.PI,1)}°`;
     $('n-g').textContent = `${fr(st.rp,2)} m/s`;
     $('n-dr').textContent = `${fr(st.r - prm.rc,2)} m`;
     const s = $('status');
@@ -590,7 +634,7 @@ aside{display:flex;flex-direction:column;gap:12px;min-width:0}
   document.querySelectorAll('.presets button').forEach(b => b.addEventListener('click', () => {
     const p = PRESETS[b.dataset.p]; Object.keys(p).forEach(k => setRange(k, p[k])); resetCircle();
   }));
-  ['frames','vec','acc','forces','trace'].forEach(k => $('c-'+k).addEventListener('change', e => { opt[k] = e.target.checked; if (k==='trace') trace = []; }));
+  ['frames','vec','acc','forces','trace','cones'].forEach(k => $('c-'+k).addEventListener('change', e => { opt[k] = e.target.checked; if (k==='trace') trace = []; }));
   $('speed').addEventListener('change', e => st.speed = parseFloat(e.target.value));
   function setPlaying(p){ st.playing = p; $('play').textContent = p ? '⏸ Pause' : '▶ Lecture'; }
   $('play').addEventListener('click', () => setPlaying(!st.playing));
